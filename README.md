@@ -16,6 +16,14 @@ L'image ne quitte pas le navigateur.
 
 - Une pièce posée à sa place se fige.
 - Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces libres se trouvent au même endroit.
+- Un « poc » signale chaque pièce placée ou rattachée, et une fanfare de trompettes salue le cadre terminé. Les sons sont synthétisés (Web Audio), sans fichier audio.
+- L'avancement s'affiche en pièces et en pourcentage.
+
+## Sauvegarde
+
+La partie est sauvegardée automatiquement dans le navigateur (IndexedDB) : l'image, la découpe (rejouée à partir d'une graine aléatoire), la position des pièces et le temps de jeu. Sur l'accueil, « Reprendre » relance la partie en cours. Commencer une nouvelle partie la remplace, et elle est effacée une fois le puzzle terminé.
+
+La sauvegarde reste propre à ce navigateur et à cet appareil : elle disparaît si l'on vide les données du site, et la navigation privée ne la garde pas.
 
 ## Commandes
 
@@ -27,10 +35,10 @@ L'image ne quitte pas le navigateur.
 | Déplacer la vue | Clic droit, clic milieu, espace + glisser, ou glisser dans le vide | Flèches (sans sélection), ZQSD / WASD |
 | Grille / filigrane / aperçu | Boutons | G / I / P |
 | Redisperser les pièces isolées | Bouton « Disperser » | R |
-| Aide | Bouton « Aide » | H |
+| Couper / remettre le son | Bouton « Son » | M |
+| Liste des commandes | Bouton « Commandes » | H |
 
 ## Limites
 
 - Formats d'image : ceux que le navigateur sait décoder. Le HEIC et le TIFF ne s'ouvrent en général que dans Safari.
-- La partie n'est pas sauvegardée : recharger la page la recommence.
 - À 10 000 pièces, la préparation prend quelques secondes et demande beaucoup de mémoire.
