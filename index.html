@@ -77,6 +77,16 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 #mpList small{color:var(--mute);font-weight:600}
 #mpState{display:block;margin-top:8px;font-weight:700}
 #mpMsg{color:var(--mute);font-size:14px}#mpMsg.err{color:var(--acc);font-weight:700}
+#mpNameOk{min-height:44px}
+.lchat{margin-top:12px}
+.clog{max-height:10em;overflow:auto;background:var(--bg);border-radius:12px;padding:6px 10px;font-size:14px;line-height:1.4}
+.clog:empty::before{content:"Aucun message pour l'instant.";color:var(--mute)}
+.clog .cl{overflow-wrap:anywhere;padding:1px 0}
+.cl time{color:var(--mute);font-size:12px;margin-inline-end:6px;font-variant-numeric:tabular-nums}
+.cl b{margin-inline-end:4px}
+.cl.sys{font-style:italic;color:var(--mute)}
+.cform{display:flex;gap:8px;margin-top:8px}
+.cform input{flex:1}
 #setup.guest #colImg,#setup.guest .opts,#setup.guest #resume{display:none}
 </style>
 <div id="setup">
@@ -87,8 +97,11 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     </header>
     <section id="mp" hidden aria-label="Multijoueur">
       <div class="mph"><b>Jouer à plusieurs</b><small>Jusqu'à 8 joueurs sur le même puzzle. L'image est relayée par le salon sans y être stockée.</small></div>
-      <div id="mpOut" class="row">
+      <div class="row">
         <label>Pseudo <input id="mpName" maxlength="20" autocomplete="nickname" placeholder="Joueur"></label>
+        <button type="button" class="btn" id="mpNameOk" hidden>Changer de pseudo</button>
+      </div>
+      <div id="mpOut" class="row">
         <button type="button" class="btn" id="mpCreate">Créer un salon</button>
         <span style="color:var(--mute)">ou</span>
         <input id="mpCode" maxlength="7" placeholder="ABC-DEF" aria-label="Code du salon" autocomplete="off">
@@ -103,6 +116,10 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         </div>
         <ul id="mpList"></ul>
         <span id="mpState" role="status"></span>
+        <div class="lchat">
+          <div id="lobbyLog" class="clog" role="log" aria-label="Messages du salon"></div>
+          <div class="cform"><input id="lobbyIn" maxlength="300" placeholder="Message aux joueurs du salon" aria-label="Message" autocomplete="off"><button type="button" class="btn" id="lobbySend">Envoyer</button></div>
+        </div>
       </div>
     </section>
     <div id="resume" hidden>
@@ -171,6 +188,39 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 @media(max-width:600px){.card dl{grid-template-columns:minmax(0,1fr);gap:2px}.card dd{margin-bottom:10px}}
 #toast{position:absolute;left:50%;top:18px;transform:translateX(-50%);background:#e2512f;color:#fff;font:800 20px/1.2 "Baloo 2",Nunito,sans-serif;padding:10px 20px;border-radius:14px;box-shadow:0 10px 30px #0008;pointer-events:none;z-index:4}
 .card dd{margin:0}
+#chat{position:absolute;left:12px;bottom:12px;width:min(380px,calc(100% - 24px));z-index:3;font-size:13px;pointer-events:none;transition:opacity .8s,bottom .3s}
+#tip:not(.off)~#chat{bottom:52px}
+#chatLog{display:flex;flex-direction:column;align-items:flex-start;gap:3px}
+#chatLog .cl{background:#0a2328e0;color:#eef6f3;padding:3px 9px;border-radius:9px;max-width:100%;overflow-wrap:anywhere;line-height:1.35}
+#chatLog .cl time{color:#a8c3c3;font-size:11px}
+#chatLog .cl.sys{color:#cfe3e0}
+#chat .cin{margin-top:5px;pointer-events:auto}
+#chatIn{width:100%;min-height:34px;border-radius:9px;border:1px solid #2d5f68;background:#0a2328e6;color:#eef6f3;padding:4px 10px;font:inherit}
+#chat.idle{opacity:0}
+@media(max-width:760px),(pointer:coarse){#tip:not(.off)~#chat{bottom:84px}#chat .cin{display:none}#chat{font-size:12px;width:min(280px,calc(100% - 24px))}#chatLog .cl:nth-last-child(n+4){display:none}}
+#top3{position:absolute;right:12px;top:10px;margin:0;padding:5px 10px;list-style:none;background:#0a2328cc;border-radius:10px;font-size:12px;line-height:1.5;pointer-events:none;z-index:3;font-variant-numeric:tabular-nums}
+#top3 li{display:flex;gap:6px;align-items:center;white-space:nowrap}
+#top3 i,#scList i{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none}
+#top3 .nm{max-width:11ch;overflow:hidden;text-overflow:ellipsis}
+#top3 b{margin-inline-start:auto;padding-inline-start:8px}
+.hb .dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#ff3b30;margin-inline-start:6px;vertical-align:middle;box-shadow:0 0 0 2px #0a2328}
+#room{z-index:7}#room .card{max-height:calc(100% - 8px);overflow:auto}
+.rhead{display:flex;align-items:center;gap:8px;margin-bottom:10px}.rhead h2{flex:1;margin:0}
+.rname{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:12px;font-weight:700}
+#room input:not([type]){min-height:40px;border-radius:10px;border:1px solid #2d5f68;background:#0a2328;color:#eef6f3;padding:4px 10px;font:inherit}
+#rName{width:16ch}
+.tabs{display:flex;gap:6px;margin-bottom:10px}
+.tabs [aria-selected=true]{background:#5fd0c8;color:#08262b;border-color:#5fd0c8}
+#room .clog{background:#0a2328;max-height:45vh;min-height:6em}
+#room .cl time{color:#a8c3c3}#room .cl.sys{color:#a8c3c3}
+.chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px}
+.chk input{width:20px;height:20px}
+#scList{margin:0;padding:0;list-style:none;display:grid;gap:4px}
+#scList li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:#0a2328;font-weight:700}
+#scList .rk{width:2ch;color:#a8c3c3}#scList .nm{flex:1;overflow:hidden;text-overflow:ellipsis}
+#scList small{color:#a8c3c3;font-weight:600}
+#scList b{font-size:18px;font-variant-numeric:tabular-nums}
+.rules{margin-top:12px;font-size:14px;color:#cfe3e0}.rules summary{cursor:pointer;font-weight:700}.rules ul{margin:6px 0 0;padding-inline-start:20px}
 #bar{height:12px;border-radius:6px;background:#0a2328;overflow:hidden;margin:14px 0 6px}
 #bar i{display:block;height:100%;width:0;background:#e2512f}
 #ltxt{font-size:14px;color:#a8c3c3}
@@ -181,6 +231,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <span class="stat" id="prog">0 / 0 <small>placées</small></span>
     <span class="stat" id="time">00:00</span>
     <span class="stat"><small id="mname"></small></span>
+    <button class="hb" id="bRoom" hidden title="Messages et scores du salon (C)">Salon<i class="dot" hidden></i><kbd>C</kbd></button>
     <span class="stat" id="mpHud" hidden></span>
     <button class="hb" id="bInvite" hidden title="Copier le lien d'invitation du salon">Inviter</button>
     <span class="sp"></span>
@@ -200,6 +251,11 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <canvas id="cv" tabindex="0" aria-label="Table de puzzle"></canvas>
     <img id="thumb" alt="Image modèle" hidden>
     <div id="tip">Clic : tourner · glisser : déplacer · molette : zoom · glisser dans le vide : déplacer la vue · H : commandes</div>
+    <div id="chat" hidden>
+      <div id="chatLog" role="log" aria-label="Derniers messages"></div>
+      <div class="cin"><input id="chatIn" maxlength="300" placeholder="Message… (Entrée pour envoyer)" aria-label="Message" autocomplete="off"></div>
+    </div>
+    <ol id="top3" hidden aria-label="Trois meilleurs scores"></ol>
     <div id="toast" hidden></div>
     <div class="ov" id="load" hidden><div class="card"><h2>Découpe en cours…</h2><div id="bar"><i id="bari"></i></div><div id="ltxt"></div></div></div>
     <div class="ov" id="help" hidden><div class="card">
@@ -221,6 +277,27 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
       </dl>
       <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Les pièces arrivent dans des sens au hasard : une pièce se fige seulement si elle est à sa place et à l'endroit, et deux pièces s'attachent seulement si elles sont tournées dans le même sens. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé, et la victoire se fête en trompettes et cotillons. La partie est sauvegardée automatiquement dans ce navigateur.</p>
       <button class="btn big" id="hClose">Compris</button>
+    </div></div>
+    <div class="ov" id="room" hidden><div class="card">
+      <div class="rhead"><h2>Salon <span id="rCode"></span></h2><button class="hb" id="rInvite">Copier le lien</button><button class="hb" id="rClose" aria-label="Fermer">Fermer</button></div>
+      <div class="rname"><label for="rName">Votre pseudo</label><input id="rName" maxlength="20" autocomplete="nickname"><button class="hb" id="rNameOk">Valider</button></div>
+      <div class="tabs" role="tablist"><button class="hb" role="tab" id="tMsg" aria-selected="true" aria-controls="pMsg">Messages</button><button class="hb" role="tab" id="tSc" aria-selected="false" aria-controls="pSc">Scores</button></div>
+      <div id="pMsg" role="tabpanel" aria-labelledby="tMsg">
+        <div id="histLog" class="clog" role="log" aria-label="Historique des messages"></div>
+        <div class="cform"><input id="histIn" maxlength="300" placeholder="Votre message" aria-label="Message" autocomplete="off"><button class="btn big" id="histSend">Envoyer</button></div>
+        <label class="chk"><input type="checkbox" id="chatShow"> Afficher la chatbox sur le plateau</label>
+      </div>
+      <div id="pSc" role="tabpanel" aria-labelledby="tSc" hidden>
+        <ol id="scList"></ol>
+        <details class="rules"><summary>Barème</summary><ul>
+          <li>Pièce ou bloc posé à sa place : +1</li>
+          <li>Pièce isolée posée à sa place, sans être rattachée à une autre : +2</li>
+          <li>Pièces rattachées entre elles hors du cadre : +1 par rattachement</li>
+          <li>Première pièce posée de la partie : +3</li>
+          <li>Pièce qui termine le cadre : +3</li>
+          <li>Pour une même pose, seul le bonus le plus élevé compte (pas de cumul).</li>
+        </ul></details>
+      </div>
     </div></div>
     <canvas id="fx" aria-hidden="true"></canvas>
     <div class="ov" id="win" hidden><div class="card">
@@ -244,6 +321,7 @@ const fmt=n=>n.toLocaleString('fr-FR');
 let srcImg=null,nCount=100,mode='classic';
 /* état du multijoueur (le code est plus bas, section « multijoueur ») */
 const MP={on:false,ws:null,code:'',me:'',host:'',players:new Map(),held:new Map(),inGame:false,building:false,q:[],rx:null,img:null,b64:null,kb:null,cx:null,cy:null,last:'',
+  chat:[],unread:0,gotHist:false,lastChat:0,scores:new Map(),
   isHost(){return this.on&&this.me===this.host},guest(){return this.on&&this.me!==this.host},
   send(to,d){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify({to,d}))}};
 
@@ -844,7 +922,8 @@ function moveSel(dx,dy){
 const busy=()=>!$('load').hidden;
 addEventListener('keydown',e=>{
   if($('game').hidden||busy())return;
-  if(!$('help').hidden||!$('win').hidden){if(e.key==='Escape'){$('help').hidden=true;$('win').hidden=true;cv.focus()}return}
+  if(e.target.closest&&e.target.closest('input,textarea')){if(e.key==='Escape'){e.target.blur();cv.focus()}return}  // saisie (chat, pseudo) : pas de raccourcis
+  if(!$('help').hidden||!$('win').hidden||!$('room').hidden){if(e.key==='Escape'){$('help').hidden=true;$('win').hidden=true;$('room').hidden=true;cv.focus()}return}
   if(e.target.closest&&e.target.closest('button')&&(e.key==='Enter'||e.key===' '))return;
   const k=e.key,K=k.length===1?k.toLowerCase():k,fast=e.shiftKey?4:1,pstep=60*fast;
   const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
@@ -864,6 +943,7 @@ addEventListener('keydown',e=>{
     case't':if(sel&&sel.alive)rotateGroup(sel,...center(sel.ps[0]));break;
     case'm':toggleSound();break;
     case'h':case'?':$('help').hidden=false;$('hClose').focus();break;
+    case'c':if(MP.on){e.preventDefault();openRoom('msg')}break;
     case'Tab':e.preventDefault();selectNext(e.shiftKey);break;
     case'Enter':if(sel){clearTimeout(kTimer);MP.kb=null;release(sel)}break;
     case'Escape':sel=null;dirty=true;break;
@@ -929,14 +1009,24 @@ function release(g){
   if(!MP.on){dropGroup(g);return}
   if(heldByOther(g))return;
   MP.held.delete(g.id);
-  if(MP.isHost()){hostResolve(g);return}
+  if(MP.isHost()){hostResolve(g,MP.me);return}
   if(!g.alive)return;
   mpTick(true);MP.send('host',{k:'d',g:g.id,ox:g.ox,oy:g.oy,rot:g.rot});
 }
-function hostResolve(g){
+// l'hôte pose le groupe, calcule les points du joueur `by` et diffuse le tout
+function hostResolve(g,by){
   if(!g.alive)return;
+  const placedBefore=placed,frameBefore=frameDone;
   const r=dropGroup(g);
-  MP.send('all',{k:'r',g:g.id,ox:g.ox,oy:g.oy,rot:g.rot,ps:g.ps.map(p=>p.i),ab:r.ab,m:r.m,l:r.l});
+  let pts=r.ab.length,first=false;  // +1 par rattachement hors du cadre
+  if(r.l){
+    first=placedBefore===0;
+    const frame=!frameBefore&&frameDone,single=g.ps.length===1&&!r.ab.length;
+    pts+=Math.max(1,single?2:0,first||frame?3:0);  // pas de cumul : le bonus le plus élevé
+  }
+  if(pts)addScore(by,pts);
+  if(first)announceFirst(by);
+  MP.send('all',{k:'r',g:g.id,ox:g.ox,oy:g.oy,rot:g.rot,ps:g.ps.map(p=>p.i),ab:r.ab,m:r.m,l:r.l,by,pts,f:first?1:0});
 }
 function mpSendPos(to,gs){
   const a=gs.filter(g=>g.alive).map(g=>[g.id,g.ox,g.oy,g.rot]);
@@ -956,7 +1046,7 @@ setInterval(mpTick,66);
 
 /* --- côté hôte --- */
 const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
-function mpHostStarted(){MP.img=null;MP.b64=null;MP.held.clear();MP.inGame=true;mpUi();mpSendInit('all')}
+function mpHostStarted(){MP.img=null;MP.b64=null;MP.held.clear();MP.inGame=true;scoreReset();mpUi();mpSendInit('all')}
 async function mpSendInit(to){
   if(!MP.b64){
     const b=await new Promise(r=>src.toBlob(r,'image/jpeg',.9));  // pixels ré-encodés par le navigateur, jamais le fichier d'origine
@@ -966,7 +1056,7 @@ async function mpSendInit(to){
   if(!MP.isHost()||!MP.inGame)return;
   const s=snapshot();delete s.opts;
   s.order=order.map(g=>[g.ox,g.oy,g.rot,...g.ps.map(p=>p.i)]);  // positions exactes (la sauvegarde locale les arrondit)
-  const st=JSON.stringify({s,held:[...MP.held]}),b64=MP.b64,id=Math.random().toString(36).slice(2,10);
+  const st=JSON.stringify({s,held:[...MP.held],sc:[...MP.scores].map(([pid,v])=>[pid,v.name,v.color,v.pts])}),b64=MP.b64,id=Math.random().toString(36).slice(2,10);
   const sn=Math.ceil(st.length/CHUNK),inn=Math.ceil(b64.length/CHUNK);
   MP.send(to,{k:'init',id,sn,in:inn,size:MP.img.size});
   for(let i=0;i<sn;i++)MP.send(to,{k:'c',id,p:'s',i,s:st.slice(i*CHUNK,(i+1)*CHUNK)});
@@ -982,7 +1072,7 @@ function hostDrop(from,d){
   if(!MP.inGame||!gOk(d.g)||!isNum(d.ox)||!isNum(d.oy)||!rOk(d.rot))return;
   const g=groups[d.g],h=MP.held.get(d.g);
   if(!g.alive||(h&&h!==from)){if(g.alive)mpSendPos(from,[g]);return}
-  MP.held.delete(d.g);g.ox=d.ox;g.oy=d.oy;g.rot=d.rot;g.anim=null;hostResolve(g);
+  MP.held.delete(d.g);g.ox=d.ox;g.oy=d.oy;g.rot=d.rot;g.anim=null;hostResolve(g,from);
 }
 
 /* --- côté invité : réception de l'image et de l'état --- */
@@ -1017,7 +1107,12 @@ async function mpStartFrom(rx){
   try{await startGame(s,blob)}finally{MP.building=false}
   MP.held.clear();
   for(const e of Array.isArray(st.held)?st.held:[])if(Array.isArray(e)&&gOk(e[0])&&typeof e[1]==='string'&&MP.players.has(e[1]))MP.held.set(e[0],e[1]);
-  MP.inGame=true;mpUi();
+  MP.scores=new Map();
+  for(const e of Array.isArray(st.sc)?st.sc.slice(0,64):[])if(Array.isArray(e)&&typeof e[0]==='string'&&e[0].length<=24&&isInt(e[3],0,1e7))
+    MP.scores.set(e[0],{name:cleanText(e[1],20)||'Joueur',color:okColor(e[2]),pts:e[3]});
+  for(const pid of MP.players.keys())scoreEnsure(pid);
+  MP.inGame=true;mpUi();renderScores();
+  if(myName()==='Joueur')toast('Choisissez votre pseudo dans « Salon »');
   const q=MP.q;MP.q=[];for(const[f,d]of q)mpOnMsg(f,d);
 }
 
@@ -1057,6 +1152,7 @@ function applyRes(d){
   if(d.l){lock(g);poc()}
   else{for(const p of g.ps)idxAdd(p);if(d.m){flashes.push({ps:g.ps.slice(),t:performance.now(),c:'255,255,255'});poc()}}
   dirty=true;
+  if(typeof d.by==='string'&&d.by.length<=24){if(isInt(d.pts,1,100))addScore(d.by,d.pts);if(d.f===1)announceFirst(d.by)}
 }
 function applyPos(d){
   if(!Array.isArray(d.a))return;
@@ -1071,8 +1167,12 @@ function applyPos(d){
 }
 function mpOnMsg(from,d){
   if(!d||typeof d!=='object'||typeof d.k!=='string')return;
+  if(d.k==='chat'){const pl=MP.players.get(from),t=cleanText(d.t,CHAT_MAX);if(pl&&t)chatAdd({ts:Date.now(),name:pl.name,color:pl.color,text:t,pid:from});return}
+  if(d.k==='chist'){if(from===MP.host&&!MP.gotHist)chatHistory(d.a);return}
   if(MP.isHost()){
-    if(d.k==='hello'){if(MP.inGame)mpSendInit(from);else MP.send(from,{k:'lobby'});return}
+    if(d.k==='hello'){
+      if(MP.chat.length)MP.send(from,{k:'chist',a:MP.chat.slice(-60).map(m=>[m.ts,m.name,m.color,m.text,m.sys?1:0])});
+      if(MP.inGame)mpSendInit(from);else MP.send(from,{k:'lobby'});return}
     if(!MP.inGame)return;
     if(d.k==='p')applyP(from,d);
     else if(d.k==='g')hostGrab(from,d);
@@ -1101,18 +1201,25 @@ function mpOnServer(m){
   if(m.t==='welcome'){
     MP.on=true;MP.me=m.you;MP.host=m.host;MP.players=new Map();
     for(const p of m.players||[])MP.players.set(p.pid,{name:p.name,color:p.color});
+    if(MP.isHost())MP.gotHist=true;
+    chatAdd({ts:Date.now(),sys:true,text:MP.isHost()?`Salon ${MP.code} créé. Envoyez le lien d'invitation aux autres joueurs.`:`Vous avez rejoint le salon ${MP.code}.`});
     try{history.replaceState(null,'','?room='+MP.code)}catch(e){}
     if(MP.guest())MP.send('host',{k:'hello'});
     mpUi();return;
   }
   if(!MP.on)return;
-  if(m.t==='join'){MP.players.set(m.pid,{name:m.name,color:m.color});if(MP.inGame)toast(`${m.name} a rejoint la partie`)}
-  else if(m.t==='name'){const p=MP.players.get(m.pid);if(p)p.name=m.name}
+  if(m.t==='join'){MP.players.set(m.pid,{name:m.name,color:m.color});if(MP.inGame){scoreEnsure(m.pid);renderScores()}
+    chatAdd({ts:Date.now(),sys:true,text:'Un joueur a rejoint le salon.'});if(MP.inGame)toast('Un joueur a rejoint la partie')}
+  else if(m.t==='name'){const p=MP.players.get(m.pid);if(p){const old=p.name;p.name=m.name;const sc=MP.scores.get(m.pid);if(sc)sc.name=m.name;renderScores();
+    if(m.pid===MP.me){$('mpName').value=$('rName').value=m.name}
+    if(old!==m.name&&!(m.pid===MP.me&&old==='Joueur'))chatAdd({ts:Date.now(),sys:true,text:m.pid===MP.me?`Vous vous appelez maintenant ${m.name}.`:old==='Joueur'?`Le nouveau joueur s'appelle ${m.name}.`:`${old} s'appelle maintenant ${m.name}.`})}}
   else if(m.t==='leave'){
     const p=MP.players.get(m.pid);MP.players.delete(m.pid);
     const freed=[];for(const[g,by]of MP.held)if(by===m.pid){MP.held.delete(g);freed.push(groups[g])}
     if(MP.isHost()&&freed.length)mpSendPos('all',freed.filter(Boolean));  // remet tout le monde d'accord sur la position
     if(p&&MP.inGame)toast(`${p.name} a quitté la partie`);dirty=true;
+    if(p)chatAdd({ts:Date.now(),sys:true,text:`${p.name} a quitté le salon.`});
+    const sc=MP.scores.get(m.pid);if(sc){sc.gone=true;renderScores()}
   }else if(m.t==='host'){
     const was=MP.isHost();MP.host=m.pid;
     if(MP.isHost()&&!was){for(const[g,by]of MP.held)if(!MP.players.has(by))MP.held.delete(g);toast('Vous êtes maintenant l\'hôte de la partie')}
@@ -1134,6 +1241,7 @@ function mpConnect(code){
     mpUi()};
 }
 function mpReset(){MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
+  MP.chat=[];MP.unread=0;MP.gotHist=false;MP.scores=new Map();$('room').hidden=true;renderChat();renderScores();
   try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch(e){}}
 function mpLeave(quiet){const ws=MP.ws;mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
 function mpMsg(t,err){const e=$('mpMsg');e.textContent=t||'';e.className=err?'err':''}
@@ -1159,7 +1267,8 @@ async function copyInvite(){
 function mpUi(){
   const on=MP.on;
   $('mpOut').hidden=on;$('mpIn').hidden=!on;$('setup').classList.toggle('guest',MP.guest());
-  $('mpHud').hidden=!on;$('bInvite').hidden=!on;
+  $('mpHud').hidden=!on;$('bInvite').hidden=true;$('bRoom').hidden=!on;$('mpNameOk').hidden=!on;$('chatIn').disabled=$('histIn').disabled=!on;
+  renderChat();renderScores();
   $('bNew').textContent=MP.guest()?'Quitter le salon':'Nouvelle partie';
   $('bNew').title=MP.guest()?'Quitter le salon et revenir à l\'accueil':MP.isHost()?'Retour au salon pour lancer un autre puzzle':'Retour à l\'accueil (la partie reste sauvegardée)';
   if(!on)return;
@@ -1183,7 +1292,126 @@ $('mpJoin').onclick=()=>mpJoin($('mpCode').value);
 $('mpCode').addEventListener('keydown',e=>{if(e.key==='Enter')mpJoin($('mpCode').value)});
 $('mpCopy').onclick=copyInvite;$('bInvite').onclick=copyInvite;
 $('mpLeave').onclick=()=>{mpLeave();mpState('')};
-$('mpName').addEventListener('change',()=>{const n=$('mpName').value.trim().slice(0,20);try{localStorage.setItem('puzzle-name',n)}catch(e){}if(MP.ws&&MP.ws.readyState===1)MP.ws.send(JSON.stringify({name:n||'Joueur'}))});
+/* --- pseudo : modifiable à tout moment, dans le salon comme en partie --- */
+const myName=()=>MP.players.get(MP.me)?.name||'Joueur';
+function setName(raw){
+  const n=cleanText(raw,20);
+  try{localStorage.setItem('puzzle-name',n)}catch(e){}
+  $('mpName').value=$('rName').value=n;
+  if(MP.ws&&MP.ws.readyState===1&&n&&n!==myName())MP.ws.send(JSON.stringify({name:n}));
+}
+$('mpName').addEventListener('change',()=>setName($('mpName').value));
+$('mpName').addEventListener('keydown',e=>{if(e.key==='Enter')setName($('mpName').value)});
+$('mpNameOk').onclick=()=>setName($('mpName').value);
+$('rNameOk').onclick=()=>setName($('rName').value);
+$('rName').addEventListener('keydown',e=>{if(e.key==='Enter')setName($('rName').value)});
+
+/* --- chat : texte brut uniquement ---
+   Les messages ne passent jamais par innerHTML : ils sont insérés avec textContent,
+   donc une balise ou un script tapé dans le chat s'affiche tel quel, sans être interprété.
+   On retire aussi les caractères de contrôle et d'inversion de sens (affichage trompeur). */
+const CHAT_MAX=300,CHAT_KEEP=200;
+function cleanText(v,max){return typeof v!=='string'?'':v.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/g,'').replace(/\s+/g,' ').trim().slice(0,max)}
+const okColor=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)?c:'#cfe3e0';
+const hhmm=ts=>new Date(ts).toLocaleTimeString('fr-FR',{hour:'2-digit',minute:'2-digit'});
+let chatPref=true;try{chatPref=localStorage.getItem('puzzle-chat')!=='0'}catch(e){}
+$('chatShow').checked=chatPref;
+// un message est « lu » s'il s'affiche à l'écran au moment où il arrive
+const chatSeen=()=>!document.hidden&&((!$('room').hidden&&$('tMsg').getAttribute('aria-selected')==='true')||(!$('setup').hidden&&!$('mpIn').hidden)||(!$('game').hidden&&$('room').hidden&&chatPref));
+function chatAdd(m){
+  MP.chat.push(m);if(MP.chat.length>CHAT_KEEP)MP.chat.shift();
+  if(!m.sys&&m.pid!==MP.me&&!chatSeen())MP.unread++;
+  renderChat(true);
+}
+function chatHistory(a){
+  if(!Array.isArray(a))return;MP.gotHist=true;
+  const old=[];
+  for(const e of a.slice(-60)){if(!Array.isArray(e)||!Number.isFinite(e[0])||e[0]<0)continue;const text=cleanText(e[3],CHAT_MAX);if(!text)continue;
+    old.push({ts:e[0],name:cleanText(e[1],20)||'Joueur',color:okColor(e[2]),text,sys:e[4]===1})}
+  MP.chat=old.concat(MP.chat).slice(-CHAT_KEEP);renderChat();
+}
+function chatSend(input){
+  const t=cleanText(input.value,CHAT_MAX);if(!t||!MP.on)return;
+  const now=Date.now();if(now-MP.lastChat<500)return;MP.lastChat=now;
+  input.value='';MP.send('all',{k:'chat',t});
+  const me=MP.players.get(MP.me)||{};chatAdd({ts:now,name:me.name||'Joueur',color:me.color,text:t,pid:MP.me});
+}
+function chatLine(m){
+  const d=document.createElement('div'),tm=document.createElement('time');
+  d.className=m.sys?'cl sys':'cl';tm.dateTime=new Date(m.ts).toISOString();tm.textContent=hhmm(m.ts);d.append(tm);
+  if(!m.sys){const b=document.createElement('b');b.textContent=m.name;b.style.color=okColor(m.color);d.append(b)}
+  d.append(document.createTextNode(m.text));
+  return d;
+}
+function fillLog(el,list){
+  const stick=el.scrollHeight-el.scrollTop-el.clientHeight<40;
+  el.replaceChildren(...list.map(chatLine));
+  if(stick)el.scrollTop=el.scrollHeight;
+}
+let chatIdleT=0;
+function renderChat(fresh){
+  fillLog($('lobbyLog'),MP.chat);
+  if(!$('room').hidden)fillLog($('histLog'),MP.chat);
+  if(chatSeen()&&$('room').hidden===false&&$('tMsg').getAttribute('aria-selected')==='true')MP.unread=0;
+  $('bRoom').querySelector('.dot').hidden=!(MP.unread>0);
+  const c=$('chat'),show=MP.on&&chatPref&&!$('game').hidden;
+  c.hidden=!show;if(!show)return;
+  $('chatLog').replaceChildren(...MP.chat.slice(-4).map(chatLine));
+  // sur mobile, la chatbox s'efface quelques secondes après le dernier message
+  if(fresh){c.classList.remove('idle');clearTimeout(chatIdleT)}
+  if(matchMedia('(max-width:760px),(pointer:coarse)').matches){clearTimeout(chatIdleT);chatIdleT=setTimeout(()=>c.classList.add('idle'),10000);if(!MP.chat.length)c.classList.add('idle')}
+}
+function openRoom(tab){
+  if(!MP.on)return;
+  $('rCode').textContent=MP.code;$('rName').value=myName();
+  $('room').hidden=false;selTab(tab||'msg');
+}
+function selTab(t){
+  const msg=t==='msg';
+  $('tMsg').setAttribute('aria-selected',msg);$('tSc').setAttribute('aria-selected',!msg);
+  $('pMsg').hidden=!msg;$('pSc').hidden=msg;
+  if(msg){MP.unread=0;fillLog($('histLog'),MP.chat);$('histLog').scrollTop=$('histLog').scrollHeight;$('histIn').focus()}
+  renderChat();renderScores();
+}
+$('bRoom').onclick=()=>openRoom('msg');
+$('rClose').onclick=()=>{$('room').hidden=true;renderChat();cv.focus()};
+$('rInvite').onclick=copyInvite;
+$('tMsg').onclick=()=>selTab('msg');$('tSc').onclick=()=>selTab('sc');
+$('histSend').onclick=()=>chatSend($('histIn'));
+$('lobbySend').onclick=()=>chatSend($('lobbyIn'));
+for(const id of['histIn','lobbyIn','chatIn'])$(id).addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();chatSend(e.target)}});
+$('chatShow').onchange=()=>{chatPref=$('chatShow').checked;try{localStorage.setItem('puzzle-chat',chatPref?'1':'0')}catch(e){}renderChat()};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)renderChat()});
+
+/* --- scores (calculés par l'hôte, voir hostResolve) --- */
+function scoreEnsure(pid){
+  let v=MP.scores.get(pid);
+  if(!v){const p=MP.players.get(pid);v={name:p?p.name:'Joueur',color:p?p.color:'#cfe3e0',pts:0};MP.scores.set(pid,v)}
+  return v;
+}
+function scoreReset(){MP.scores=new Map();for(const pid of MP.players.keys())scoreEnsure(pid);renderScores()}
+function addScore(pid,pts){scoreEnsure(pid).pts+=pts;renderScores()}
+function announceFirst(pid){
+  const n=MP.players.get(pid)?.name||MP.scores.get(pid)?.name||'Un joueur',t=`${n} a débuté les hostilités !`;
+  chatAdd({ts:Date.now(),sys:true,text:t});toast(t);
+}
+function renderScores(){
+  const list=[...MP.scores].sort((a,b)=>b[1].pts-a[1].pts||a[1].name.localeCompare(b[1].name,'fr'));
+  const t3=$('top3'),showTop=MP.on&&MP.inGame&&!$('game').hidden&&list.length>0;
+  t3.hidden=!showTop;
+  if(showTop)t3.replaceChildren(...list.slice(0,3).map(([pid,v],k)=>{
+    const li=document.createElement('li'),i=document.createElement('i'),nm=document.createElement('span'),b=document.createElement('b');
+    i.style.background=okColor(v.color);nm.className='nm';nm.textContent=`${k+1}. ${v.name}`;b.textContent=v.pts;li.append(i,nm,b);return li}));
+  if($('room').hidden||$('pSc').hidden)return;
+  const ol=$('scList');
+  if(!list.length){ol.replaceChildren(Object.assign(document.createElement('li'),{textContent:'Les scores apparaîtront quand la partie aura commencé.'}));return}
+  ol.replaceChildren(...list.map(([pid,v],k)=>{
+    const li=document.createElement('li'),rk=document.createElement('span'),i=document.createElement('i'),nm=document.createElement('span'),b=document.createElement('b');
+    rk.className='rk';rk.textContent=k+1;i.style.background=okColor(v.color);nm.className='nm';nm.textContent=v.name;
+    const tags=[pid===MP.me&&'vous',v.gone&&'parti'].filter(Boolean);
+    if(tags.length){const sm=document.createElement('small');sm.textContent=` (${tags.join(', ')})`;nm.append(sm)}
+    b.textContent=`${v.pts} pt${v.pts>1?'s':''}`;li.append(rk,i,nm,b);return li}));
+}
 try{$('mpName').value=localStorage.getItem('puzzle-name')||''}catch(e){}
 // le multijoueur n'apparaît que si la page est servie par le serveur du jeu (pas en fichier local ni sur GitHub Pages)
 (async()=>{
@@ -1196,7 +1424,8 @@ try{$('mpName').value=localStorage.getItem('puzzle-name')||''}catch(e){}
 
 // accès en lecture pour les tests automatisés (actif seulement avec ?test=1 dans l'adresse)
 if(/[?&]test=1/.test(location.search))window.__pz={
-  state:()=>({N,placed,playing,inGame:MP.inGame,host:MP.host,me:MP.me,held:[...MP.held],
+  state:()=>({N,placed,playing,inGame:MP.inGame,host:MP.host,me:MP.me,held:[...MP.held],unread:MP.unread,chat:MP.chat.map(m=>(m.sys?'*':m.name+': ')+m.text),
+    scores:Object.fromEntries([...MP.scores].map(([k,v])=>[v.name,v.pts])),names:[...MP.players.values()].map(p=>p.name).sort(),
     groups:order.map(g=>[g.id,Math.round(g.ox*10)/10,Math.round(g.oy*10)/10,g.rot,g.ps.map(p=>p.i).sort((a,b)=>a-b).join(',')]).sort((a,b)=>a[0]-b[0])}),
   at:(gid,home)=>{const g=groups[gid],p=g.ps[0],r=cv.getBoundingClientRect(),[x,y]=home?[p.cx,p.cy]:center(p);return[x*z+tx+r.left,y*z+ty+r.top]},
   nb:gid=>{const p=groups[gid].ps[0];return nbrs(p).map(q=>q.g)}};

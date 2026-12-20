@@ -52,6 +52,22 @@ Jusqu'à 8 joueurs peuvent faire le même puzzle ensemble. Le bloc « Jouer à p
 2. L'hôte choisit l'image, le nombre de pièces et la découpe, puis lance la partie. Tous les joueurs du salon la reçoivent, et ceux qui arrivent plus tard rejoignent la partie en cours.
 3. Chacun voit les curseurs des autres. Une pièce tenue ou tournée par quelqu'un est entourée de sa couleur et ne peut pas être prise par un autre. Les rotations sont partagées comme les déplacements.
 
+4. Le pseudo se change à tout moment : dans le salon, ou en partie depuis le bouton « Salon » (touche C).
+
+Chat et scores (bouton « Salon » en partie) :
+
+- Une petite chatbox en bas à gauche du plateau affiche les 4 derniers messages, horodatés. Sur mobile, elle en montre 3, sans champ de saisie, et s'efface 10 secondes après le dernier message. L'historique complet et l'envoi de messages sont dans l'onglet « Messages » du bouton « Salon », où l'on peut aussi masquer la chatbox. Une pastille rouge sur « Salon » signale les messages arrivés pendant qu'ils n'étaient pas affichés.
+- Le chat n'affiche que du texte brut : les messages sont insérés comme du texte, jamais comme du HTML, donc aucune balise ni aucun script ne peut être exécuté. Les caractères de contrôle et d'inversion du sens d'écriture sont retirés.
+- Points, calculés par l'hôte pour chaque pose :
+  - pièce ou bloc posé à sa place : +1 ;
+  - pièce isolée posée à sa place, sans être rattachée à une autre : +2 ;
+  - pièces rattachées entre elles hors du cadre : +1 par rattachement ;
+  - première pièce posée de la partie : +3, avec le message « (joueur) a débuté les hostilités ! » ;
+  - pièce qui termine le cadre : +3.
+
+  Pour une même pose, seul le bonus le plus élevé compte : il n'y a pas de cumul.
+- Les 3 premiers s'affichent en petit en haut à droite du plateau, et l'onglet « Scores » donne la liste complète. Les scores repartent de zéro à chaque nouveau puzzle.
+
 Fonctionnement :
 
 - Un salon est un Durable Object Cloudflare qui ne fait que relayer les messages, en WebSocket. Le navigateur de l'hôte fait foi : il décide des pièces qui s'attachent ou se posent, puis il diffuse le résultat.
