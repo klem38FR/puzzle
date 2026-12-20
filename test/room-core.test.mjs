@@ -81,3 +81,30 @@ test('limites : 8 joueurs, taille et débit des messages', async () => {
   await core.onMessage(r.ad, s[3], new ArrayBuffer(4));
   assert.equal(s[3].code, 1003);
 });
+
+test('expulsion : seul l\'hôte expulse, le joueur est prévenu puis retiré', async () => {
+  const r = fakeRoom();
+  const a = await r.join(), b = await r.join(), c = await r.join();
+  // un invité ne peut pas expulser
+  await core.onMessage(r.ad, b, JSON.stringify({ kick: r.pid(c) }));
+  assert.equal(c.open, true);
+  // l'hôte ne peut pas s'expulser lui-même
+  await core.onMessage(r.ad, a, JSON.stringify({ kick: r.pid(a) }));
+  assert.equal(a.open, true);
+  // l'hôte expulse c
+  const pc = r.pid(c);
+  await core.onMessage(r.ad, a, JSON.stringify({ kick: pc }));
+  assert.deepEqual(last(c), { t: 'kicked' });
+  assert.equal(c.open, false);
+  assert.equal(c.code, 4003);
+  assert.deepEqual(last(a), { t: 'leave', pid: pc, kicked: true });
+  assert.deepEqual(last(b), { t: 'leave', pid: pc, kicked: true });
+  assert.equal(core.info(r.ad).players, 2);
+  // la fermeture qui suit ne renvoie pas un second départ
+  const n = a.inbox.length;
+  await core.onClose(r.ad, c);
+  assert.equal(a.inbox.length, n);
+  // c ne peut plus envoyer au salon
+  await core.onMessage(r.ad, c, JSON.stringify({ to: 'all', d: 1 }));
+  assert.equal(a.inbox.length, n);
+});

@@ -91,6 +91,18 @@ export async function onMessage(ad, sock, raw) {
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || typeof m !== 'object' || Array.isArray(m)) return;
 
+  // expulsion : seul l'hôte peut expulser, et pas lui-même
+  if (typeof m.kick === 'string' && m.d === undefined) {
+    if ((await ad.getHost()) !== me.pid || m.kick === me.pid) return;
+    const target = find(ad, m.kick);
+    if (!target) return;
+    ad.send(target, JSON.stringify({ t: 'kicked' }));
+    await remove(ad, target, true);
+    ad.setAtt(target, null); // la socket ne compte plus dans le salon, même avant sa fermeture
+    ad.close(target, 4003, 'expulsé par l\'hôte');
+    return;
+  }
+
   // changement de pseudo (non relayé tel quel)
   if (typeof m.name === 'string' && m.d === undefined) {
     const name = cleanName(m.name);
@@ -115,11 +127,17 @@ export async function onMessage(ad, sock, raw) {
 }
 
 export async function onClose(ad, sock) {
+  await remove(ad, sock, false);
+}
+
+// Retire un joueur (départ ou expulsion) : prévient les autres et transmet l'hôte si besoin.
+async function remove(ad, sock, kicked) {
   const me = ad.att(sock);
   if (!me) return;
   buckets.delete(me.pid);
   const rest = live(ad).filter(s => s !== sock && ad.att(s).pid !== me.pid);
-  for (const s of rest) ad.send(s, JSON.stringify({ t: 'leave', pid: me.pid }));
+  const leave = JSON.stringify(kicked ? { t: 'leave', pid: me.pid, kicked: true } : { t: 'leave', pid: me.pid });
+  for (const s of rest) ad.send(s, leave);
   const host = await ad.getHost();
   if (host === me.pid || !rest.some(s => ad.att(s).pid === host)) {
     // migration : le plus ancien joueur restant reprend la partie

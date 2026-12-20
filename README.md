@@ -38,7 +38,12 @@ La sauvegarde reste propre à ce navigateur et à cet appareil : elle disparaît
 | Grille / filigrane / aperçu | Boutons | G / I / P |
 | Redisperser les pièces isolées | Bouton « Disperser » | R |
 | Couper / remettre le son | Bouton « Son » | M |
+| Paramètres (sensibilité de la souris, sur ordinateur) | Bouton « Paramètres » | O |
 | Liste des commandes | Bouton « Commandes » | H |
+
+## Paramètres
+
+Sur ordinateur, le bouton « Paramètres » (touche O) règle la **sensibilité de la souris** : un multiplicateur appliqué au déplacement des pièces, au déplacement de la vue et au zoom à la molette. Minimum 0,01, par défaut 1 ; le curseur va de 0,01 à 5 (échelle logarithmique) et le champ accepte jusqu'à 100. Le tactile et le clavier ne sont pas concernés. Le réglage est gardé dans le navigateur. Le bouton n'apparaît pas sur les appareils sans souris ni pavé tactile.
 
 ## Mobile
 
@@ -52,7 +57,9 @@ Jusqu'à 8 joueurs peuvent faire le même puzzle ensemble. Le bloc « Jouer à p
 2. L'hôte choisit l'image, le nombre de pièces et la découpe, puis lance la partie. Tous les joueurs du salon la reçoivent, et ceux qui arrivent plus tard rejoignent la partie en cours.
 3. Chacun voit les curseurs des autres. Une pièce tenue ou tournée par quelqu'un est entourée de sa couleur et ne peut pas être prise par un autre. Les rotations sont partagées comme les déplacements.
 
-4. Le pseudo se change à tout moment : dans le salon, ou en partie depuis le bouton « Salon » (touche C).
+4. L'hôte peut expulser un joueur : bouton « Expulser » à côté de son nom, dans la liste du salon avant la partie, ou dans l'onglet « Scores » du bouton « Salon » en partie. Un second clic dans les 3 secondes confirme. Le salon vérifie que la demande vient bien de l'hôte, ferme la connexion du joueur et prévient les autres (« … a été expulsé par l'hôte »). Le joueur expulsé revient à l'accueil avec un message. Il peut toutefois revenir avec le lien d'invitation : il n'y a pas de comptes, donc rien ne permet de le reconnaître.
+
+5. Le pseudo se change à tout moment : dans le salon, ou en partie depuis le bouton « Salon » (touche C).
 
 Chat et scores (bouton « Salon » en partie) :
 

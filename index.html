@@ -214,6 +214,14 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 #room .clog{background:#0a2328;max-height:45vh;min-height:6em}
 #room .cl time{color:#a8c3c3}#room .cl.sys{color:#a8c3c3}
 .chk{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:15px}
+#settings{z-index:7}#settings .card{max-width:640px}
+.slab{display:block;font-weight:800;margin-bottom:8px}
+.srow{display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+#sensR{flex:1 1 220px;accent-color:#5fd0c8;min-height:44px}
+#sensN{width:8ch;min-height:44px;border-radius:10px;border:1px solid #2d5f68;background:#0a2328;color:#eef6f3;padding:4px 10px;font:inherit;font-size:16px}
+.shelp{font-size:14px;color:#a8c3c3;margin:12px 0 0}
+.kick{min-height:32px;padding:2px 10px;font-size:13px;font-weight:700;border-radius:999px;border:1px solid #e2512f;background:transparent;color:#e2512f;margin-inline-start:8px;cursor:pointer}
+.kick.arm{background:#e2512f;color:#fff}
 .chk input{width:20px;height:20px}
 #scList{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 #scList li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:#0a2328;font-weight:700}
@@ -244,6 +252,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <button class="hb" id="bFit" title="Tout voir (0)">Tout voir<kbd>0</kbd></button>
     <button class="hb" id="bSpread" title="Redisperser les pièces isolées (R)">Disperser<kbd>R</kbd></button>
     <button class="hb" id="bSound" aria-pressed="true" title="Couper ou remettre le son (M)">Son<kbd>M</kbd></button>
+    <button class="hb" id="bSet" hidden title="Paramètres (O)">Paramètres<kbd>O</kbd></button>
     <button class="hb" id="bHelp" title="Liste des commandes (H)">Commandes<kbd>H</kbd></button>
     <button class="hb" id="bNew" title="Retour à l'accueil (la partie reste sauvegardée)">Nouvelle partie</button>
   </div>
@@ -258,6 +267,16 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <ol id="top3" hidden aria-label="Trois meilleurs scores"></ol>
     <div id="toast" hidden></div>
     <div class="ov" id="load" hidden><div class="card"><h2>Découpe en cours…</h2><div id="bar"><i id="bari"></i></div><div id="ltxt"></div></div></div>
+    <div class="ov" id="settings" hidden><div class="card">
+      <div class="rhead"><h2>Paramètres</h2><button class="hb" id="sClose">Fermer</button></div>
+      <label class="slab" for="sensN">Sensibilité de la souris</label>
+      <div class="srow">
+        <input type="range" id="sensR" min="0" max="1000" step="1" aria-label="Sensibilité de la souris (curseur)">
+        <input type="number" id="sensN" min="0.01" max="100" step="0.01" inputmode="decimal">
+        <button class="hb" id="sensReset">Par défaut (1)</button>
+      </div>
+      <p class="shelp">Multiplie les mouvements de la souris : déplacement des pièces, déplacement de la vue et zoom à la molette. Minimum 0,01, par défaut 1 ; le curseur va de 0,01 à 5, le champ accepte jusqu'à 100. Le tactile et le clavier ne sont pas concernés. Réglage gardé dans ce navigateur.</p>
+    </div></div>
     <div class="ov" id="help" hidden><div class="card">
       <h2>Commandes</h2>
       <dl>
@@ -274,6 +293,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         <dt>Entrée · Échap</dt><dd>Poser la sélection · désélectionner</dd>
         <dt>G · I · P · R</dt><dd>Grille · filigrane · aperçu · redisperser les pièces isolées</dd>
         <dt>M</dt><dd>Couper ou remettre le son</dd>
+        <dt>O</dt><dd>Paramètres (sensibilité de la souris), sur ordinateur</dd>
       </dl>
       <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Les pièces arrivent dans des sens au hasard : une pièce se fige seulement si elle est à sa place et à l'endroit, et deux pièces s'attachent seulement si elles sont tournées dans le même sens. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé, et la victoire se fête en trompettes et cotillons. La partie est sauvegardée automatiquement dans ce navigateur.</p>
       <button class="btn big" id="hClose">Compris</button>
@@ -868,6 +888,19 @@ function hit(sx,sy,loose){
   return near;  // au doigt : une pièce dont on touche le cadre suffit
 }
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
+/* sensibilité de la souris (ordinateur) : multiplie les déplacements faits à la souris, pas au doigt */
+const SENS_MIN=.01,SENS_MAX=100;
+let sens=1;try{const v=parseFloat(localStorage.getItem('puzzle-sens'));if(v>=SENS_MIN&&v<=SENS_MAX)sens=v}catch(e){}
+const kOf=e=>e.pointerType==='mouse'?sens:1;
+const sensToR=v=>Math.round(Math.log(Math.min(5,v)/SENS_MIN)/Math.log(5/SENS_MIN)*1000);   // curseur logarithmique 0,01 à 5
+const rToSens=r=>Math.round(SENS_MIN*Math.pow(5/SENS_MIN,r/1000)*100)/100;
+function setSens(v,from){
+  const n=Number(v);v=Math.round(Math.min(SENS_MAX,Math.max(SENS_MIN,Number.isFinite(n)?n:1))*100)/100;sens=v;
+  if(from!=='r')$('sensR').value=sensToR(v);
+  if(from!=='n')$('sensN').value=v;
+  try{localStorage.setItem('puzzle-sens',String(v))}catch(e){}
+}
+function openSettings(){setSens(sens);$('settings').hidden=false;$('sensN').focus()}
 cv.addEventListener('contextmenu',e=>e.preventDefault());
 cv.addEventListener('pointerdown',e=>{
   if(!board)return;cv.focus();if(actx&&actx.state==='suspended')actx.resume();
@@ -876,8 +909,8 @@ cv.addEventListener('pointerdown',e=>{
   if(ptrs.size===2){if(drag){const d=drag;drag=null;if(d.moved||MP.on)release(d.g)}pan=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,z,tx,ty};return}
   if(ptrs.size>2)return;
   // en multijoueur, une pièce tenue par un autre joueur ne se prend pas : on déplace la vue
-  if(e.button===0&&!spaceDown){const h=hit(sx,sy,e.pointerType!=='mouse');if(h&&grab(h.g)){toTop(h.g);sel=h.g;drag={g:h.g,p:h.p,sx,sy,ox:h.g.ox,oy:h.g.oy,t:performance.now(),moved:false,tol:e.pointerType==='mouse'?5:10};dirty=true;return}}
-  pan={sx,sy,tx,ty};cv.style.cursor='grabbing';
+  if(e.button===0&&!spaceDown){const h=hit(sx,sy,e.pointerType!=='mouse');if(h&&grab(h.g)){toTop(h.g);sel=h.g;drag={g:h.g,p:h.p,sx,sy,ox:h.g.ox,oy:h.g.oy,t:performance.now(),moved:false,tol:e.pointerType==='mouse'?5:10,k:kOf(e)};dirty=true;return}}
+  pan={sx,sy,tx,ty,k:kOf(e)};cv.style.cursor='grabbing';
 });
 let hoverQ=false,lastXY=[0,0];
 cv.addEventListener('pointermove',e=>{
@@ -886,8 +919,8 @@ cv.addEventListener('pointermove',e=>{
   if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
     const wx=(pinch.cx-pinch.tx)/pinch.z,wy=(pinch.cy-pinch.ty)/pinch.z;z=clampZ(pinch.z*d/pinch.d);tx=cx-wx*z;ty=cy-wy*z;dirty=true;updHud();return}
   if(drag){if(!drag.moved){if(Math.hypot(sx-drag.sx,sy-drag.sy)<drag.tol)return;drag.moved=true;drag.g.anim=null;cv.style.cursor='grabbing'}
-    drag.g.ox=drag.ox+(sx-drag.sx)/z;drag.g.oy=drag.oy+(sy-drag.sy)/z;dirty=true;return}
-  if(pan){tx=pan.tx+sx-pan.sx;ty=pan.ty+sy-pan.sy;dirty=true;return}
+    drag.g.ox=drag.ox+(sx-drag.sx)*drag.k/z;drag.g.oy=drag.oy+(sy-drag.sy)*drag.k/z;dirty=true;return}
+  if(pan){tx=pan.tx+(sx-pan.sx)*pan.k;ty=pan.ty+(sy-pan.sy)*pan.k;dirty=true;return}
   lastXY=[sx,sy];
   if(!hoverQ){hoverQ=true;requestAnimationFrame(()=>{hoverQ=false;if(!drag&&!pan)cv.style.cursor=spaceDown?'grab':hit(...lastXY,false)?'pointer':'grab'})}
 });
@@ -907,7 +940,7 @@ function endPtr(e){
   pan=null;cv.style.cursor='grab';
 }
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
-cv.addEventListener('wheel',e=>{e.preventDefault();if(!board)return;const[sx,sy]=pos(e);const d=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?400:1);zoomAt(Math.exp(-d*.0015),sx,sy)},{passive:false});
+cv.addEventListener('wheel',e=>{e.preventDefault();if(!board)return;const[sx,sy]=pos(e);const d=e.deltaY*(e.deltaMode===1?40:e.deltaMode===2?400:1);zoomAt(Math.exp(-d*.0015*sens),sx,sy)},{passive:false});
 
 /* ---------- clavier ---------- */
 function selectNext(back){
@@ -923,7 +956,7 @@ const busy=()=>!$('load').hidden;
 addEventListener('keydown',e=>{
   if($('game').hidden||busy())return;
   if(e.target.closest&&e.target.closest('input,textarea')){if(e.key==='Escape'){e.target.blur();cv.focus()}return}  // saisie (chat, pseudo) : pas de raccourcis
-  if(!$('help').hidden||!$('win').hidden||!$('room').hidden){if(e.key==='Escape'){$('help').hidden=true;$('win').hidden=true;$('room').hidden=true;cv.focus()}return}
+  if(!$('help').hidden||!$('win').hidden||!$('room').hidden||!$('settings').hidden){if(e.key==='Escape'){$('help').hidden=true;$('win').hidden=true;$('room').hidden=true;$('settings').hidden=true;cv.focus()}return}
   if(e.target.closest&&e.target.closest('button')&&(e.key==='Enter'||e.key===' '))return;
   const k=e.key,K=k.length===1?k.toLowerCase():k,fast=e.shiftKey?4:1,pstep=60*fast;
   const arrows={ArrowUp:[0,-1],ArrowDown:[0,1],ArrowLeft:[-1,0],ArrowRight:[1,0]};
@@ -942,6 +975,7 @@ addEventListener('keydown',e=>{
     case'r':spread();break;
     case't':if(sel&&sel.alive)rotateGroup(sel,...center(sel.ps[0]));break;
     case'm':toggleSound();break;
+    case'o':if(!$('bSet').hidden)openSettings();break;
     case'h':case'?':$('help').hidden=false;$('hClose').focus();break;
     case'c':if(MP.on){e.preventDefault();openRoom('msg')}break;
     case'Tab':e.preventDefault();selectNext(e.shiftKey);break;
@@ -968,6 +1002,13 @@ $('bGrid').onclick=()=>toggle('bGrid');$('bGhost').onclick=()=>toggle('bGhost');
 $('bIn').onclick=()=>zoomAt(1.25,vw/2,vh/2);$('bOut').onclick=()=>zoomAt(.8,vw/2,vh/2);
 $('bFit').onclick=fitAll;$('bSound').onclick=toggleSound;$('bSpread').onclick=spread;
 $('bHelp').onclick=()=>{$('help').hidden=false;$('hClose').focus()};
+$('bSet').hidden=!matchMedia('(any-pointer: fine)').matches;   // seulement sur les appareils avec une souris ou un pavé tactile
+$('bSet').onclick=openSettings;
+$('sClose').onclick=()=>{$('settings').hidden=true;cv.focus()};
+$('sensR').oninput=e=>setSens(rToSens(+e.target.value),'r');
+$('sensN').oninput=e=>{const v=parseFloat(String(e.target.value).replace(',','.'));if(v>=SENS_MIN&&v<=SENS_MAX)setSens(v,'n')};
+$('sensN').onchange=e=>setSens(parseFloat(String(e.target.value).replace(',','.')));
+$('sensReset').onclick=()=>setSens(1);
 $('hClose').onclick=()=>{$('help').hidden=true;cv.focus()};
 $('wClose').onclick=()=>{$('win').hidden=true;cv.focus()};
 function backToSetup(){
@@ -1217,9 +1258,10 @@ function mpOnServer(m){
     const p=MP.players.get(m.pid);MP.players.delete(m.pid);
     const freed=[];for(const[g,by]of MP.held)if(by===m.pid){MP.held.delete(g);freed.push(groups[g])}
     if(MP.isHost()&&freed.length)mpSendPos('all',freed.filter(Boolean));  // remet tout le monde d'accord sur la position
-    if(p&&MP.inGame)toast(`${p.name} a quitté la partie`);dirty=true;
-    if(p)chatAdd({ts:Date.now(),sys:true,text:`${p.name} a quitté le salon.`});
+    if(p&&MP.inGame)toast(m.kicked?`${p.name} a été expulsé par l'hôte`:`${p.name} a quitté la partie`);dirty=true;
+    if(p)chatAdd({ts:Date.now(),sys:true,text:m.kicked?`${p.name} a été expulsé par l'hôte.`:`${p.name} a quitté le salon.`});
     const sc=MP.scores.get(m.pid);if(sc){sc.gone=true;renderScores()}
+  }else if(m.t==='kicked'){MP.kicked=true;return
   }else if(m.t==='host'){
     const was=MP.isHost();MP.host=m.pid;
     if(MP.isHost()&&!was){for(const[g,by]of MP.held)if(!MP.players.has(by))MP.held.delete(g);toast('Vous êtes maintenant l\'hôte de la partie')}
@@ -1235,7 +1277,8 @@ function mpConnect(code){
   MP.ws=ws;MP.code=code;mpMsg('Connexion…');
   ws.onopen=()=>{if(MP.ws===ws){ws.send(JSON.stringify({name}));mpMsg('')}};
   ws.onmessage=e=>{if(MP.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch(_){return}mpOnServer(m)};
-  ws.onclose=()=>{if(MP.ws!==ws)return;const was=MP.on;mpReset();
+  ws.onclose=()=>{if(MP.ws!==ws)return;const was=MP.on,kicked=MP.kicked;MP.kicked=false;mpReset();
+    if(kicked){if(!$('game').hidden)closeGame();mpMsg('Vous avez été expulsé du salon par l\'hôte.',true);mpUi();return}
     if(!$('game').hidden&&board){toast('Connexion au salon perdue : la partie continue en solo')}
     else mpMsg(was?'Connexion au salon perdue.':'Impossible de rejoindre ce salon (plein ou introuvable).',true);
     mpUi()};
@@ -1244,6 +1287,20 @@ function mpReset(){MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.play
   MP.chat=[];MP.unread=0;MP.gotHist=false;MP.scores=new Map();$('room').hidden=true;renderChat();renderScores();
   try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch(e){}}
 function mpLeave(quiet){const ws=MP.ws;mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
+let kickArm={pid:'',t:0};
+function kickBtn(pid){  // bouton « Expulser » (hôte seulement), en deux clics pour éviter les erreurs
+  const b=document.createElement('button'),armed=kickArm.pid===pid&&Date.now()-kickArm.t<3000;
+  b.type='button';b.className='kick'+(armed?' arm':'');b.textContent=armed?'Confirmer ?':'Expulser';
+  b.title=`Expulser ${MP.players.get(pid)?.name||'ce joueur'} du salon`;
+  b.onclick=()=>{
+    if(!MP.isHost()||!MP.players.has(pid))return;
+    if(kickArm.pid===pid&&Date.now()-kickArm.t<3000){kickArm={pid:'',t:0};try{MP.ws.send(JSON.stringify({kick:pid}))}catch(e){}}
+    else{kickArm={pid,t:Date.now()};setTimeout(()=>{if(kickArm.pid===pid&&Date.now()-kickArm.t>=3000){kickArm={pid:'',t:0};mpUi()}},3050)}
+    mpUi();
+  };
+  return b;
+}
+const canKick=pid=>MP.isHost()&&pid!==MP.me&&MP.players.has(pid);
 function mpMsg(t,err){const e=$('mpMsg');e.textContent=t||'';e.className=err?'err':''}
 function mpState(t){$('mpState').textContent=t}
 async function mpJoin(raw){
@@ -1279,6 +1336,7 @@ function mpUi(){
     dot.style.background=p.color;nm.textContent=p.name;li.append(dot,nm);
     const tags=[pid===MP.host&&'hôte',pid===MP.me&&'vous'].filter(Boolean);
     if(tags.length){const s=document.createElement('small');s.textContent=tags.join(', ');li.append(s)}
+    if(canKick(pid))li.append(kickBtn(pid));
     ul.append(li);
   }
   $('mpHud').innerHTML='';const n=MP.players.size;
@@ -1410,7 +1468,7 @@ function renderScores(){
     rk.className='rk';rk.textContent=k+1;i.style.background=okColor(v.color);nm.className='nm';nm.textContent=v.name;
     const tags=[pid===MP.me&&'vous',v.gone&&'parti'].filter(Boolean);
     if(tags.length){const sm=document.createElement('small');sm.textContent=` (${tags.join(', ')})`;nm.append(sm)}
-    b.textContent=`${v.pts} pt${v.pts>1?'s':''}`;li.append(rk,i,nm,b);return li}));
+    b.textContent=`${v.pts} pt${v.pts>1?'s':''}`;li.append(rk,i,nm,b);if(canKick(pid))li.append(kickBtn(pid));return li}));
 }
 try{$('mpName').value=localStorage.getItem('puzzle-name')||''}catch(e){}
 // le multijoueur n'apparaît que si la page est servie par le serveur du jeu (pas en fichier local ni sur GitHub Pages)
