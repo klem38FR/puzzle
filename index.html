@@ -116,6 +116,11 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 .hb[aria-pressed=true]{background:#5fd0c8;color:#08262b;border-color:#5fd0c8}
 .hb kbd{font:inherit;opacity:.7;font-size:12px;margin-inline-start:4px}
 @media(max-width:1350px){.hb kbd{display:none}#hud h2{display:none}}
+#game{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.hb,.btn,.chip,.mode{touch-action:manipulation}
+@media(pointer:coarse){.hb{min-height:44px;min-width:44px}}
+@media(max-width:760px){#hud{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;padding:6px 8px}#hud::-webkit-scrollbar{display:none}#hud>*{flex:none}#hud .sp,#mname{display:none}#tip{font-size:12px;right:12px}}
+#tip{transition:opacity .6s}#tip.off{opacity:0}
 #zl{min-width:58px;text-align:center;font-variant-numeric:tabular-nums}
 #stage{position:relative;flex:1;overflow:hidden;background:var(--table)}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
@@ -157,25 +162,27 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
   <div id="stage">
     <canvas id="cv" tabindex="0" aria-label="Table de puzzle"></canvas>
     <img id="thumb" alt="Image modèle" hidden>
-    <div id="tip">Glissez les pièces · molette : zoom · clic droit ou espace + glisser : déplacer la vue · H : commandes</div>
+    <div id="tip">Clic : tourner · glisser : déplacer · molette : zoom · glisser dans le vide : déplacer la vue · H : commandes</div>
     <div id="toast" hidden></div>
     <div class="ov" id="load" hidden><div class="card"><h2>Découpe en cours…</h2><div id="bar"><i id="bari"></i></div><div id="ltxt"></div></div></div>
     <div class="ov" id="help" hidden><div class="card">
       <h2>Commandes</h2>
       <dl>
-        <dt>Souris</dt><dd>Glisser une pièce ou un groupe pour le déplacer</dd>
-        <dt>Molette</dt><dd>Zoomer / dézoomer autour du curseur</dd>
-        <dt>Clic droit, clic milieu, espace + glisser, ou glisser dans le vide</dt><dd>Déplacer la vue</dd>
+        <dt>Clic ou toucher bref sur une pièce</dt><dd>La tourner d'un quart de tour dans le sens horaire (tout le groupe tourne avec elle)</dd>
+        <dt>Maintenir et glisser une pièce</dt><dd>La déplacer, sans la tourner</dd>
+        <dt>Molette · pincer à deux doigts</dt><dd>Zoomer / dézoomer</dd>
+        <dt>Glisser dans le vide, deux doigts, clic droit, clic milieu ou espace + glisser</dt><dd>Déplacer la vue</dd>
         <dt>+ / −</dt><dd>Zoomer / dézoomer</dd>
         <dt>0 · B</dt><dd>Tout voir · cadrer le plateau</dd>
         <dt>Flèches · ZQSD / WASD</dt><dd>Déplacer la vue (Maj : plus vite)</dd>
         <dt>Tab · Maj+Tab</dt><dd>Sélectionner la pièce ou le groupe suivant / précédent</dd>
         <dt>Flèches (avec sélection)</dt><dd>Déplacer la sélection (Maj : plus vite), elle se pose seule après un court instant</dd>
+        <dt>T</dt><dd>Tourner la sélection d'un quart de tour</dd>
         <dt>Entrée · Échap</dt><dd>Poser la sélection · désélectionner</dd>
         <dt>G · I · P · R</dt><dd>Grille · filigrane · aperçu · redisperser les pièces isolées</dd>
         <dt>M</dt><dd>Couper ou remettre le son</dd>
       </dl>
-      <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Une pièce bien placée se fige. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé, et la victoire se fête en trompettes et cotillons. La partie est sauvegardée automatiquement dans ce navigateur.</p>
+      <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Les pièces arrivent dans des sens au hasard : une pièce se fige seulement si elle est à sa place et à l'endroit, et deux pièces s'attachent seulement si elles sont tournées dans le même sens. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé, et la victoire se fête en trompettes et cotillons. La partie est sauvegardée automatiquement dans ce navigateur.</p>
       <button class="btn big" id="hClose">Compris</button>
     </div></div>
     <canvas id="fx" aria-hidden="true"></canvas>
@@ -402,19 +409,20 @@ async function startGame(saved,blob){
     if(i%300===299){prog(.15+.8*i/N,`Préparation des pièces : ${fmt(i+1)} / ${fmt(N)}`);await tick()}
   }
   board=document.createElement('canvas');board.width=W;board.height=H;bctx=board.getContext('2d');
-  groups=pieces.map(p=>({id:p.i,ox:0,oy:0,ps:[p],alive:true}));
+  groups=pieces.map(p=>({id:p.i,ox:0,oy:0,rot:0,ps:[p],alive:true}));
   for(const p of pieces)p.g=p.i;
   placed=0;sel=null;drag=null;pan=null;flashes=[];selCursor=-1;
   borderDone=0;frameDone=false;borderTotal=pieces.filter(isBorder).length;audio();
   if(saved)applySaved(saved);
   else{
     const slots=scatterSlots(N),perm=pieces.map((_,i)=>i).sort(()=>Math.random()-.5);
-    perm.forEach((pi,k)=>{const p=pieces[pi],gr=groups[pi];gr.ox=slots[k][0]-p.cx;gr.oy=slots[k][1]-p.cy});
+    perm.forEach((pi,k)=>{const p=pieces[pi],gr=groups[pi];gr.rot=Math.floor(Math.random()*4);const[x,y]=rot(p.cx,p.cy,gr.rot);gr.ox=slots[k][0]-x;gr.oy=slots[k][1]-y});
     order=groups.slice().sort(()=>Math.random()-.5);
   }
   hash=new Map();for(const p of pieces)if(!p.locked)idxAdd(p);
   prog(1,'Prêt');
   zRef=Math.min(vw/W,vh/H)*.9;fitAll();zMin=z*.4;zMax=Math.max(zRef*6,.6*Math.min(vw,vh)/Math.min(cw,ch));
+  $('tip').classList.remove('off');clearTimeout(window._tipT);window._tipT=setTimeout(()=>$('tip').classList.add('off'),12000);
   $('load').hidden=true;t0=performance.now()-(saved?saved.el||0:0);playing=true;updHud();cv.focus();dirty=true;
   if(!saved)src.toBlob(b=>{if(b)DB.set('img',b).then(saveNow).catch(()=>storeFail())},'image/jpeg',.92);
 }
@@ -428,8 +436,8 @@ let seed=0,curMd='classic',saveT=0,warned=false;
 function storeFail(){if(!warned){warned=true;toast('Sauvegarde impossible dans ce navigateur')}}
 function snapshot(){
   const r=v=>Math.round(v*100)/100;
-  return{v:1,seed,md:curMd,cols,rows,W,H,el:performance.now()-t0,at:Date.now(),
-    order:order.map(g=>[r(g.ox),r(g.oy),...g.ps.map(p=>p.i)]),locked:pieces.filter(p=>p.locked).map(p=>p.i),
+  return{v:2,seed,md:curMd,cols,rows,W,H,el:performance.now()-t0,at:Date.now(),
+    order:order.map(g=>[r(g.ox),r(g.oy),g.rot,...g.ps.map(p=>p.i)]),locked:pieces.filter(p=>p.locked).map(p=>p.i),
     opts:[showGrid,ghost,!$('thumb').hidden,muted],pct:placed/N};
 }
 function queueSave(){if(!board||!playing)return;clearTimeout(saveT);saveT=setTimeout(saveNow,600)}
@@ -441,13 +449,13 @@ function applySaved(s){
   for(const g of groups){g.alive=false;g.ps=[]}
   order=[];const seen=new Uint8Array(N);
   for(const e of s.order||[]){
-    const ids=e.slice(2).filter(i=>i>=0&&i<N&&!seen[i]);if(!ids.length)continue;
-    const g=groups[ids[0]];g.alive=true;g.ox=+e[0]||0;g.oy=+e[1]||0;g.ps=ids.map(i=>(seen[i]=1,pieces[i]));
+    const v2=s.v>=2,ids=e.slice(v2?3:2).filter(i=>i>=0&&i<N&&!seen[i]);if(!ids.length)continue;
+    const g=groups[ids[0]];g.alive=true;g.ox=+e[0]||0;g.oy=+e[1]||0;g.rot=v2?(e[2]&3):0;g.ps=ids.map(i=>(seen[i]=1,pieces[i]));
     for(const p of g.ps)p.g=g.id;order.push(g);
   }
   for(const i of s.locked||[]){if(i<0||i>=N||seen[i])continue;seen[i]=1;const p=pieces[i];p.locked=true;drawLocked(p);placed++;if(isBorder(p))borderDone++}
   const lost=pieces.filter(p=>!seen[p.i]);  // pièce absente de la sauvegarde : on la remet à côté du plateau
-  if(lost.length){const sl=scatterSlots(lost.length);lost.forEach((p,k)=>{const g=groups[p.i];g.alive=true;g.ps=[p];p.g=p.i;g.ox=sl[k][0]-p.cx;g.oy=sl[k][1]-p.cy;order.push(g)})}
+  if(lost.length){const sl=scatterSlots(lost.length);lost.forEach((p,k)=>{const g=groups[p.i];g.alive=true;g.rot=0;g.ps=[p];p.g=p.i;g.ox=sl[k][0]-p.cx;g.oy=sl[k][1]-p.cy;order.push(g)})}
   frameDone=borderDone===borderTotal;
   const[gr,gh,th,mu]=s.opts||[];
   const set=(id,on)=>{if(($(id).getAttribute('aria-pressed')==='true')!==!!on)toggle(id,true)};
@@ -479,15 +487,19 @@ function scatterSlots(n){
   return out.slice(0,n).sort(()=>Math.random()-.5).map(([x,y])=>[x+rnd(-.12,.12)*sp,y+rnd(-.12,.12)*sp]);
 }
 /* index spatial (centres des pièces libres) */
+// quart de tour horaire k fois (repère écran, y vers le bas) ; position monde = rot(home) + (ox,oy)
+function rot(x,y,k){switch(k&3){case 0:return[x,y];case 1:return[-y,x];case 2:return[-x,-y];default:return[y,-x]}}
+const centerIn=(p,g)=>{const[x,y]=rot(p.cx,p.cy,g.rot);return[x+g.ox,y+g.oy]};
+const center=p=>centerIn(p,groups[p.g]);
 const hk=(x,y)=>(Math.floor(x/cw)+30000)*65536+(Math.floor(y/ch)+30000);
-function idxAdd(p){const g=groups[p.g],k=hk(g.ox+p.cx,g.oy+p.cy);p.bk=k;let a=hash.get(k);if(!a)hash.set(k,a=[]);a.push(p)}
+function idxAdd(p){const k=hk(...center(p));p.bk=k;let a=hash.get(k);if(!a)hash.set(k,a=[]);a.push(p)}
 function idxDel(p){const a=hash.get(p.bk);if(!a)return;const i=a.indexOf(p);if(i>=0){a[i]=a[a.length-1];a.pop()}p.bk=null}
 function occupied(x,y,g,h){
   const gx=Math.floor(x/cw),gy=Math.floor(y/ch);
   for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
     const a=hash.get((gx+i+30000)*65536+(gy+j+30000));if(!a)continue;
-    for(const q of a){if(q.g===g.id||q.g===h.id)continue;const o=groups[q.g];
-      if(Math.abs(o.ox+q.cx-x)<cw*.6&&Math.abs(o.oy+q.cy-y)<ch*.6)return true}
+    for(const q of a){if(q.g===g.id||q.g===h.id)continue;const[qx,qy]=center(q);
+      if(Math.abs(qx-x)<cw*.6&&Math.abs(qy-y)<ch*.6)return true}
   }
   return false;
 }
@@ -497,15 +509,15 @@ function unorder(g){const i=order.indexOf(g);if(i>=0)order.splice(i,1)}
 function dropGroup(g){
   if(!g||!g.alive)return;
   const sn=Math.min(cw,ch)*.25,s2=sn*sn;
-  if(g.ox*g.ox+g.oy*g.oy<s2){lock(g);poc();queueSave();return}
+  if(g.rot===0&&g.ox*g.ox+g.oy*g.oy<s2){lock(g);poc();queueSave();return}
   let merged=false,again=true;
   while(again){
     again=false;
     search:for(const p of g.ps)for(const q of nbrs(p)){
-      if(q.locked)continue;const h=groups[q.g];if(h===g)continue;
+      if(q.locked)continue;const h=groups[q.g];if(h===g||h.rot!==g.rot)continue;
       const dx=h.ox-g.ox,dy=h.oy-g.oy;if(dx*dx+dy*dy>=s2)continue;
       // anti-pile : pas d'autre pièce indépendante à l'endroit de la jonction
-      if(occupied(h.ox+p.cx,h.oy+p.cy,g,h)||occupied(h.ox+q.cx,h.oy+q.cy,g,h))continue;
+      if(occupied(...centerIn(p,h),g,h)||occupied(...centerIn(q,h),g,h))continue;
       g.ox=h.ox;g.oy=h.oy;
       for(const r of h.ps){idxDel(r);r.g=g.id;g.ps.push(r)}
       h.ps=[];h.alive=false;unorder(h);if(sel===h)sel=g;
@@ -514,12 +526,12 @@ function dropGroup(g){
   }
   for(const p of g.ps){idxDel(p);idxAdd(p)}
   if(merged)flashes.push({ps:g.ps.slice(),t:performance.now(),c:'255,255,255'});
-  if(g.ox*g.ox+g.oy*g.oy<s2)lock(g);
+  if(g.rot===0&&g.ox*g.ox+g.oy*g.oy<s2)lock(g);
   if(merged||!g.alive)poc();
   dirty=true;queueSave();
 }
 function lock(g){
-  g.ox=g.oy=0;
+  g.ox=g.oy=0;g.rot=0;g.anim=null;
   for(const p of g.ps){
     idxDel(p);p.locked=true;if(isBorder(p))borderDone++;drawLocked(p);
   }
@@ -635,13 +647,13 @@ function zoomAt(f,sx,sy){const wx=(sx-tx)/z,wy=(sy-ty)/z;z=clampZ(z*f);tx=sx-wx*
 function fitRect(x0,y0,x1,y1){const zz=Math.min(vw/(x1-x0),vh/(y1-y0))*.94;z=Math.min(zMax,Math.max(1e-4,zz));tx=vw/2-(x0+x1)/2*z;ty=vh/2-(y0+y1)/2*z;dirty=true;updHud()}
 function fitAll(){
   let x0=0,y0=0,x1=W,y1=H;
-  for(const g of order)for(const p of g.ps){const a=g.ox+p.hx,b=g.oy+p.hy;if(a<x0)x0=a;if(b<y0)y0=b;if(a+p.bw>x1)x1=a+p.bw;if(b+p.bh>y1)y1=b+p.bh}
+  for(const g of order)for(const p of g.ps){const[a,b]=center(p),m=(p.bw+p.bh)/2;if(a-m<x0)x0=a-m;if(b-m<y0)y0=b-m;if(a+m>x1)x1=a+m;if(b+m>y1)y1=b+m}
   fitRect(x0,y0,x1,y1);
 }
 function fitBoard(){fitRect(-cw*.3,-ch*.3,W+cw*.3,H+ch*.3)}
 function centerOn(g){
-  const p=g.ps[0],sx=(g.ox+p.cx)*z+tx,sy=(g.oy+p.cy)*z+ty;
-  if(sx<60||sy<60||sx>vw-60||sy>vh-60){tx=vw/2-(g.ox+p.cx)*z;ty=vh/2-(g.oy+p.cy)*z}
+  const[cx,cy]=center(g.ps[0]),sx=cx*z+tx,sy=cy*z+ty;
+  if(sx<60||sy<60||sx>vw-60||sy>vh-60){tx=vw/2-cx*z;ty=vh/2-cy*z}
   dirty=true;
 }
 
@@ -667,41 +679,53 @@ function render(){
   ctx.lineWidth=2*px;ctx.strokeStyle='rgba(255,255,255,.25)';ctx.strokeRect(0,0,W,H);
   const vx0=-tx/z,vy0=-ty/z,vx1=vx0+vw/z,vy1=vy0+vh/z;
   const direct=S>aS*1.3&&(vw/z)*(vh/z)/(cw*ch)<260;
-  const dg=drag?drag.g:null;
+  const dg=drag&&drag.moved?drag.g:null;
+  const gT=g=>{  // transformation du groupe, avec l'animation du quart de tour
+    const a=g.anim;
+    if(a){const t=Math.min(1,(now-a.t0)/150);
+      if(t<1){dirty=true;ctx.translate(a.px,a.py);ctx.rotate((1-(1-t)**3)*Math.PI/2);ctx.translate(a.ox-a.px,a.oy-a.py);ctx.rotate(a.rot*Math.PI/2);return}
+      g.anim=null}
+    ctx.translate(g.ox,g.oy);if(g.rot)ctx.rotate(g.rot*Math.PI/2);
+  };
+  const vis=(p,g)=>{const[x,y]=rot(p.hx+p.bw/2,p.hy+p.bh/2,g.rot),m=(p.bw+p.bh)/2,X=x+g.ox,Y=y+g.oy;return!(X-m>vx1||Y-m>vy1||X+m<vx0||Y+m<vy0)};
   const draw=g=>{
+    ctx.save();gT(g);
     for(const p of g.ps){
-      const wx=g.ox+p.hx,wy=g.oy+p.hy;
-      if(wx>vx1||wy>vy1||wx+p.bw<vx0||wy+p.bh<vy0)continue;
+      if(!g.anim&&!vis(p,g))continue;
       if(direct){
-        ctx.save();ctx.translate(wx,wy);ctx.save();ctx.clip(p.path);
+        ctx.save();ctx.translate(p.hx,p.hy);ctx.save();ctx.clip(p.path);
         ctx.drawImage(src,p.hx,p.hy,p.bw,p.bh,0,0,p.bw,p.bh);
         ctx.lineJoin='round';ctx.lineWidth=2.4*px;ctx.strokeStyle='rgba(0,0,0,.55)';ctx.stroke(p.path);
         ctx.translate(.9*px,.9*px);ctx.lineWidth=1.4*px;ctx.strokeStyle='rgba(255,255,255,.35)';ctx.stroke(p.path);
         ctx.restore();ctx.restore();
-      }else{const m=1/aS;ctx.drawImage(atlas[p.pg],p.ax,p.ay,p.aw,p.ah,wx-m,wy-m,p.bw+2*m,p.bh+2*m)}
+      }else{const m=1/aS;ctx.drawImage(atlas[p.pg],p.ax,p.ay,p.aw,p.ah,p.hx-m,p.hy-m,p.bw+2*m,p.bh+2*m)}
     }
+    ctx.restore();
   };
   for(const g of order)if(g!==dg)draw(g);
   if(dg){
     if(dg.ps.length<=60&&!direct){ctx.shadowColor='rgba(0,0,0,.5)';ctx.shadowBlur=14;ctx.shadowOffsetY=8}
     draw(dg);ctx.shadowColor='transparent';ctx.shadowBlur=0;ctx.shadowOffsetY=0;
   }
-  const outlineG=(ps,ox,oy,col,lw)=>{ctx.strokeStyle=col;ctx.lineWidth=lw*px;ctx.lineJoin='round';
-    for(const p of ps){const wx=ox+p.hx,wy=oy+p.hy;if(wx>vx1||wy>vy1||wx+p.bw<vx0||wy+p.bh<vy0)continue;ctx.save();ctx.translate(wx,wy);ctx.stroke(p.path);ctx.restore()}};
-  if(sel&&sel.alive&&!drag)outlineG(sel.ps,sel.ox,sel.oy,'#ffcf3d',3);
+  const outlineG=(ps,g,col,lw)=>{ctx.save();gT(g);ctx.strokeStyle=col;ctx.lineWidth=lw*px;ctx.lineJoin='round';
+    for(const p of ps){if(!g.anim&&!vis(p,g))continue;ctx.save();ctx.translate(p.hx,p.hy);ctx.stroke(p.path);ctx.restore()}ctx.restore()};
+  if(sel&&sel.alive&&!(drag&&drag.moved))outlineG(sel.ps,sel,'#ffcf3d',3);
   flashes=flashes.filter(f=>now-f.t<700);
-  for(const f of flashes){const a=1-(now-f.t)/700,p0=f.ps[0],g=p0.locked?{ox:0,oy:0}:groups[p0.g];outlineG(f.ps,g.ox,g.oy,`rgba(${f.c},${a})`,3)}
+  for(const f of flashes){const a=1-(now-f.t)/700,p0=f.ps[0],g=p0.locked?{ox:0,oy:0,rot:0}:groups[p0.g];outlineG(f.ps,g,`rgba(${f.c},${a})`,3)}
   if(flashes.length)dirty=true;
 }
 (function loop(){if(dirty&&!$('game').hidden)render();requestAnimationFrame(loop)})();
 
 /* ---------- souris / tactile ---------- */
-function hit(sx,sy){
-  const wx=(sx-tx)/z,wy=(sy-ty)/z;
+function hit(sx,sy,loose){
+  const wx=(sx-tx)/z,wy=(sy-ty)/z;let near=null;
   for(let i=order.length-1;i>=0;i--){const g=order[i];
-    for(const p of g.ps){const lx=wx-g.ox-p.hx,ly=wy-g.oy-p.hy;
-      if(lx<0||ly<0||lx>p.bw||ly>p.bh)continue;if(hctx.isPointInPath(p.path,lx,ly))return g}}
-  return null;
+    const[ux,uy]=rot(wx-g.ox,wy-g.oy,4-g.rot);
+    for(const p of g.ps){const lx=ux-p.hx,ly=uy-p.hy;
+      if(lx<0||ly<0||lx>p.bw||ly>p.bh)continue;
+      if(hctx.isPointInPath(p.path,lx,ly))return{g,p};
+      if(loose&&!near)near={g,p};}}
+  return near;  // au doigt : une pièce dont on touche le cadre suffit
 }
 const pos=e=>{const r=cv.getBoundingClientRect();return[e.clientX-r.left,e.clientY-r.top]};
 cv.addEventListener('contextmenu',e=>e.preventDefault());
@@ -709,9 +733,9 @@ cv.addEventListener('pointerdown',e=>{
   if(!board)return;cv.focus();if(actx&&actx.state==='suspended')actx.resume();
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   const[sx,sy]=pos(e);ptrs.set(e.pointerId,[sx,sy]);
-  if(ptrs.size===2){if(drag){const g=drag.g;drag=null;dropGroup(g)}pan=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,z,tx,ty};return}
+  if(ptrs.size===2){if(drag){const d=drag;drag=null;if(d.moved)dropGroup(d.g)}pan=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,z,tx,ty};return}
   if(ptrs.size>2)return;
-  if(e.button===0&&!spaceDown){const g=hit(sx,sy);if(g){toTop(g);sel=g;drag={g,sx,sy,ox:g.ox,oy:g.oy};cv.style.cursor='grabbing';dirty=true;return}}
+  if(e.button===0&&!spaceDown){const h=hit(sx,sy,e.pointerType!=='mouse');if(h){toTop(h.g);sel=h.g;drag={g:h.g,p:h.p,sx,sy,ox:h.g.ox,oy:h.g.oy,t:performance.now(),moved:false,tol:e.pointerType==='mouse'?5:10};dirty=true;return}}
   pan={sx,sy,tx,ty};cv.style.cursor='grabbing';
 });
 let hoverQ=false,lastXY=[0,0];
@@ -719,15 +743,24 @@ cv.addEventListener('pointermove',e=>{
   const[sx,sy]=pos(e);if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,[sx,sy]);
   if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
     const wx=(pinch.cx-pinch.tx)/pinch.z,wy=(pinch.cy-pinch.ty)/pinch.z;z=clampZ(pinch.z*d/pinch.d);tx=cx-wx*z;ty=cy-wy*z;dirty=true;updHud();return}
-  if(drag){drag.g.ox=drag.ox+(sx-drag.sx)/z;drag.g.oy=drag.oy+(sy-drag.sy)/z;dirty=true;return}
+  if(drag){if(!drag.moved){if(Math.hypot(sx-drag.sx,sy-drag.sy)<drag.tol)return;drag.moved=true;drag.g.anim=null;cv.style.cursor='grabbing'}
+    drag.g.ox=drag.ox+(sx-drag.sx)/z;drag.g.oy=drag.oy+(sy-drag.sy)/z;dirty=true;return}
   if(pan){tx=pan.tx+sx-pan.sx;ty=pan.ty+sy-pan.sy;dirty=true;return}
   lastXY=[sx,sy];
-  if(!hoverQ){hoverQ=true;requestAnimationFrame(()=>{hoverQ=false;if(!drag&&!pan)cv.style.cursor=spaceDown?'grab':hit(...lastXY)?'pointer':'grab'})}
+  if(!hoverQ){hoverQ=true;requestAnimationFrame(()=>{hoverQ=false;if(!drag&&!pan)cv.style.cursor=spaceDown?'grab':hit(...lastXY,false)?'pointer':'grab'})}
 });
+function rotateGroup(g,px,py){
+  if(!g||!g.alive)return;
+  g.anim={px,py,ox:g.ox,oy:g.oy,rot:g.rot,t0:performance.now()};
+  const[x,y]=rot(g.ox-px,g.oy-py,1);g.ox=x+px;g.oy=y+py;g.rot=(g.rot+1)&3;dirty=true;
+  clearTimeout(g.rt);g.rt=setTimeout(()=>dropGroup(g),170);
+}
 function endPtr(e){
   ptrs.delete(e.pointerId);
   if(pinch){if(ptrs.size<2)pinch=null;return}
-  if(drag){const g=drag.g;drag=null;dropGroup(g)}
+  if(drag){const d=drag;drag=null;
+    if(d.moved)dropGroup(d.g);
+    else if(e.type==='pointerup'&&performance.now()-d.t<500)rotateGroup(d.g,...center(d.p));}
   pan=null;cv.style.cursor='grab';
 }
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
@@ -763,6 +796,7 @@ addEventListener('keydown',e=>{
     case'i':toggle('bGhost');break;
     case'p':toggle('bThumb');break;
     case'r':spread();break;
+    case't':if(sel&&sel.alive)rotateGroup(sel,...center(sel.ps[0]));break;
     case'm':toggleSound();break;
     case'h':case'?':$('help').hidden=false;$('hClose').focus();break;
     case'Tab':e.preventDefault();selectNext(e.shiftKey);break;
@@ -780,7 +814,7 @@ function toggle(id,quiet){
 function spread(){
   const singles=order.filter(g=>g.ps.length===1);if(!singles.length)return;
   const slots=scatterSlots(singles.length);
-  singles.sort(()=>Math.random()-.5).forEach((g,k)=>{const p=g.ps[0];g.ox=slots[k][0]-p.cx;g.oy=slots[k][1]-p.cy;idxDel(p);idxAdd(p)});
+  singles.sort(()=>Math.random()-.5).forEach((g,k)=>{const p=g.ps[0],[x,y]=rot(p.cx,p.cy,g.rot);g.ox=slots[k][0]-x;g.oy=slots[k][1]-y;idxDel(p);idxAdd(p)});
   dirty=true;queueSave();
 }
 $('bGrid').onclick=()=>toggle('bGrid');$('bGhost').onclick=()=>toggle('bGhost');$('bThumb').onclick=()=>toggle('bThumb');
@@ -794,6 +828,7 @@ $('bNew').onclick=backToSetup;
 $('wAgain').onclick=backToSetup;
 
 drawPreviews();checkSaved();
+if(matchMedia('(pointer: coarse)').matches)$('tip').textContent='Toucher : tourner · glisser : déplacer · deux doigts : zoom et vue · Commandes : aide';
 document.fonts?.ready.then(drawPreviews);
 }
 </script>
