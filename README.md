@@ -16,7 +16,7 @@ L'image ne quitte pas le navigateur.
 
 - Une pièce posée à sa place se fige.
 - Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces libres se trouvent au même endroit.
-- Un « poc » signale chaque pièce placée ou rattachée, et une fanfare de trompettes salue le cadre terminé. Les sons sont synthétisés (Web Audio), sans fichier audio.
+- Un « poc » signale chaque pièce placée ou rattachée, une fanfare de trompettes salue le cadre terminé, et la victoire se fête avec une fanfare plus longue et une pluie de cotillons (désactivée si le système demande de réduire les animations). Les sons sont synthétisés (Web Audio), sans fichier audio.
 - L'avancement s'affiche en pièces et en pourcentage.
 
 ## Sauvegarde

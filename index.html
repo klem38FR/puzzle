@@ -120,6 +120,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 #stage{position:relative;flex:1;overflow:hidden;background:var(--table)}
 #cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;cursor:grab}
 #thumb{position:absolute;right:12px;bottom:12px;max-width:min(260px,40%);border:3px solid #fff;border-radius:8px;box-shadow:0 8px 30px #0008;pointer-events:none}
+#fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:6}
 #tip{position:absolute;left:12px;bottom:12px;font-size:13px;color:#cfe3e0;background:#0a2328cc;padding:6px 10px;border-radius:8px;pointer-events:none}
 .ov{position:absolute;inset:0;display:grid;place-items:center;background:#06181ccc;z-index:5;padding:16px}
 .card{background:#143840;border:1px solid #2d5f68;border-radius:18px;padding:22px 24px;max-width:560px;width:100%;box-shadow:0 20px 60px #0009}
@@ -174,9 +175,10 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         <dt>G · I · P · R</dt><dd>Grille · filigrane · aperçu · redisperser les pièces isolées</dd>
         <dt>M</dt><dd>Couper ou remettre le son</dd>
       </dl>
-      <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Une pièce bien placée se fige. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé. La partie est sauvegardée automatiquement dans ce navigateur.</p>
+      <p style="font-size:14px;color:#a8c3c3;margin:0 0 14px">Une pièce bien placée se fige. Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces traînent au même endroit. Un « poc » le signale, et une fanfare salue le cadre terminé, et la victoire se fête en trompettes et cotillons. La partie est sauvegardée automatiquement dans ce navigateur.</p>
       <button class="btn big" id="hClose">Compris</button>
     </div></div>
+    <canvas id="fx" aria-hidden="true"></canvas>
     <div class="ov" id="win" hidden><div class="card">
       <h2>Bravo !</h2>
       <p id="wtxt" style="margin:0 0 16px"></p>
@@ -521,7 +523,7 @@ function lock(g){
   for(const p of g.ps){
     idxDel(p);p.locked=true;if(isBorder(p))borderDone++;drawLocked(p);
   }
-  if(!frameDone&&borderTotal&&borderDone===borderTotal){frameDone=true;setTimeout(fanfare,160);toast('Cadre terminé !')}
+  if(!frameDone&&borderTotal&&borderDone===borderTotal){frameDone=true;if(placed+g.ps.length<N){setTimeout(fanfare,160);toast('Cadre terminé !')}}
   placed+=g.ps.length;flashes.push({ps:g.ps.slice(),t:performance.now(),c:'95,208,200'});
   g.alive=false;unorder(g);if(sel===g)sel=null;
   updHud();dirty=true;
@@ -536,6 +538,7 @@ function win(){
   clearTimeout(saveT);DB.del('game').catch(()=>{});DB.del('img').catch(()=>{});
   $('wtxt').textContent=`Puzzle de ${fmt(N)} pièces terminé en ${clock(tEnd-t0)}.`;
   $('win').hidden=false;$('wAgain').focus();fitBoard();
+  setTimeout(victory,250);confetti();
 }
 function clock(ms){const s=Math.floor(ms/1000),h=Math.floor(s/3600),m=Math.floor(s/60)%60,ss=s%60,p=v=>String(v).padStart(2,'0');return(h?h+':':'')+p(m)+':'+p(ss)}
 function updHud(){
@@ -559,21 +562,64 @@ function poc(){
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(.45,t+.004);g.gain.exponentialRampToValueAtTime(.0001,t+.11);
   o.connect(g).connect(a.destination);o.start(t);o.stop(t+.13);
 }
+function brass(a,out,f,t,d,vol=1){
+  const fl=a.createBiquadFilter(),g=a.createGain();
+  fl.type='lowpass';fl.Q.value=2;fl.frequency.setValueAtTime(900,t);fl.frequency.linearRampToValueAtTime(3400,t+.05);fl.frequency.linearRampToValueAtTime(1900,t+d);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol,t+.03);g.gain.setValueAtTime(vol*.8,t+d);g.gain.exponentialRampToValueAtTime(.0001,t+d+.12);
+  fl.connect(g).connect(out);
+  for(const det of[-7,6]){
+    const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=det;
+    if(d>.3){const l=a.createOscillator(),lg=a.createGain();l.frequency.value=5.5;lg.gain.value=10;l.connect(lg).connect(o.detune);l.start(t+.15);l.stop(t+d+.15)}
+    o.connect(fl);o.start(t);o.stop(t+d+.15);
+  }
+}
 function fanfare(){
   if(muted)return;const a=audio();if(!a)return;
   const t0=a.currentTime+.03,out=a.createGain();out.gain.value=.22;out.connect(a.destination);
-  // ta-ta-ta taaa, ta-ta taaaa (do, mi, sol, do aigu)
-  [[523.25,0,.11],[523.25,.13,.11],[523.25,.26,.11],[659.25,.39,.32],[587.33,.74,.12],[659.25,.88,.12],[783.99,1.02,.7]].forEach(([f,s,d])=>{
-    const t=t0+s,fl=a.createBiquadFilter(),g=a.createGain();
-    fl.type='lowpass';fl.Q.value=2;fl.frequency.setValueAtTime(900,t);fl.frequency.linearRampToValueAtTime(3200,t+.05);fl.frequency.linearRampToValueAtTime(1800,t+d);
-    g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(1,t+.03);g.gain.setValueAtTime(.8,t+d);g.gain.exponentialRampToValueAtTime(.0001,t+d+.12);
-    fl.connect(g).connect(out);
-    for(const det of[-7,6]){
-      const o=a.createOscillator();o.type='sawtooth';o.frequency.value=f;o.detune.value=det;
-      if(d>.3){const l=a.createOscillator(),lg=a.createGain();l.frequency.value=5.5;lg.gain.value=9;l.connect(lg).connect(o.detune);l.start(t+.15);l.stop(t+d+.15)}
-      o.connect(fl);o.start(t);o.stop(t+d+.15);
-    }
-  });
+  // ta-ta-ta taaa, ta-ta taaaa (do, mi, sol)
+  [[523.25,0,.11],[523.25,.13,.11],[523.25,.26,.11],[659.25,.39,.32],[587.33,.74,.12],[659.25,.88,.12],[783.99,1.02,.7]].forEach(([f,s,d])=>brass(a,out,f,t0+s,d));
+}
+function victory(){
+  if(muted)return;const a=audio();if(!a)return;
+  const t0=a.currentTime+.05,out=a.createGain();out.gain.value=.2;out.connect(a.destination);
+  // mélodie sautillante en do majeur, deuxième trompette à la tierce sur les notes tenues, final en accord
+  const mel=[[392,0,.09],[523.25,.11,.09],[659.25,.22,.09],[783.99,.33,.2],[659.25,.55,.09],[783.99,.66,.42],
+    [698.46,1.14,.09],[783.99,1.25,.09],[880,1.36,.09],[987.77,1.47,.09],[1046.5,1.58,.2],[987.77,1.8,.09],[1046.5,1.91,1.1]];
+  mel.forEach(([f,s,d])=>{brass(a,out,f,t0+s,d);if(d>.15)brass(a,out,f*.8,t0+s,d,.55)});
+  brass(a,out,523.25*.5,t0+1.91,1.1,.6);brass(a,out,783.99*.5,t0+1.91,1.1,.45);
+  // caisse claire : roulement puis coups
+  const nb=a.createBuffer(1,a.sampleRate*.25,a.sampleRate),dt=nb.getChannelData(0);for(let i=0;i<dt.length;i++)dt[i]=Math.random()*2-1;
+  const hit=(t,v)=>{const s=a.createBufferSource(),hp=a.createBiquadFilter(),g=a.createGain();s.buffer=nb;hp.type='highpass';hp.frequency.value=1800;
+    g.gain.setValueAtTime(v,t);g.gain.exponentialRampToValueAtTime(.0001,t+.12);s.connect(hp).connect(g).connect(out);s.start(t);s.stop(t+.15)};
+  [0,.33,.66,1.14,1.58].forEach(s=>hit(t0+s,.9));
+  for(let i=0;i<12;i++)hit(t0+1.58+.025+i*.026,.25+i*.04);
+  hit(t0+1.91,1.2);
+}
+/* ---------- cotillons ---------- */
+const fx=$('fx'),fctx=fx.getContext('2d');let conf=[],confRun=false;
+function confetti(){
+  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
+  fx.width=Math.round(vw*dpr);fx.height=Math.round(vh*dpr);
+  const palette=['#ff5d73','#ffcf3d','#5fd0c8','#7ddc6a','#e2512f','#9b7bff','#ffffff','#3fa9f5'];
+  const add=(x,y,ang,spread,sp,n)=>{for(let i=0;i<n;i++){const a=ang+rnd(-spread,spread),v=rnd(sp*.45,sp);
+    conf.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v,w:rnd(6,11),h:rnd(10,18),rot:rnd(0,6.28),vr:rnd(-.25,.25),fl:rnd(0,6.28),fs:rnd(.06,.16),c:palette[Math.floor(Math.random()*palette.length)],round:Math.random()<.25})}};
+  const k=Math.min(1.6,Math.max(.6,vw/1000));
+  add(0,vh,-Math.PI/3,.3,24*k,140);add(vw,vh,-2*Math.PI/3,.3,24*k,140);
+  setTimeout(()=>{add(vw*.25,vh,-Math.PI/2.4,.35,22*k,90);add(vw*.75,vh,-Math.PI/1.7,.35,22*k,90)},700);
+  setTimeout(()=>{for(let i=0;i<160;i++)add(rnd(0,vw),rnd(-200,-10),Math.PI/2,.4,2,1)},1300);
+  if(!confRun){confRun=true;requestAnimationFrame(stepConf)}
+}
+function stepConf(){
+  fctx.setTransform(dpr,0,0,dpr,0,0);fctx.clearRect(0,0,vw,vh);
+  for(const p of conf){
+    p.vy=Math.min(p.vy+.32,3.4);p.vx*=.986;p.fl+=p.fs;
+    p.x+=p.vx+Math.sin(p.fl)*.9;p.y+=p.vy;p.rot+=p.vr;
+    fctx.save();fctx.translate(p.x,p.y);fctx.rotate(p.rot);fctx.scale(1,Math.cos(p.fl*1.7));fctx.fillStyle=p.c;
+    if(p.round){fctx.beginPath();fctx.arc(0,0,p.w*.5,0,7);fctx.fill()}else fctx.fillRect(-p.w/2,-p.h/2,p.w,p.h);
+    fctx.restore();
+  }
+  conf=conf.filter(p=>p.y<vh+40&&p.x>-60&&p.x<vw+60||p.vy<0);
+  if(conf.length&&!$('game').hidden)requestAnimationFrame(stepConf);else{confRun=false;conf=[];fctx.clearRect(0,0,vw,vh)}
 }
 function toggleSound(){muted=!muted;queueSave();$('bSound').setAttribute('aria-pressed',!muted);if(!muted){audio();poc()}}
 function toast(t){const e=$('toast');e.textContent=t;e.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>e.hidden=true,2800)}
