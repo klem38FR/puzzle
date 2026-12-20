@@ -112,6 +112,8 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         <div class="row" style="margin-top:8px">
           <span>Salon <span id="mpRoom"></span></span>
           <button type="button" class="btn" id="mpCopy">Copier le lien d'invitation</button>
+          <button type="button" class="btn" id="mpLock" hidden aria-pressed="false">Verrouiller le salon</button>
+          <span id="mpLockTag" class="locktag" hidden>Salon verrouillé</span>
           <button type="button" class="btn" id="mpLeave">Quitter le salon</button>
         </div>
         <ul id="mpList"></ul>
@@ -222,6 +224,8 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 .shelp{font-size:14px;color:#a8c3c3;margin:12px 0 0}
 .kick{min-height:32px;padding:2px 10px;font-size:13px;font-weight:700;border-radius:999px;border:1px solid #e2512f;background:transparent;color:#e2512f;margin-inline-start:8px;cursor:pointer}
 .kick.arm{background:#e2512f;color:#fff}
+.locktag{font-size:13px;font-weight:800;color:#e2512f;border:1px solid #e2512f;border-radius:999px;padding:2px 10px;white-space:nowrap}
+#mpLock[aria-pressed=true],#rLock[aria-pressed=true]{background:#e2512f;border-color:#e2512f;color:#fff}
 .chk input{width:20px;height:20px}
 #scList{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 #scList li{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:10px;background:#0a2328;font-weight:700}
@@ -250,7 +254,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <span class="stat" id="zl">100 %</span>
     <button class="hb" id="bIn" title="Zoomer (+)" aria-label="Zoomer">+</button>
     <button class="hb" id="bFit" title="Tout voir (0)">Tout voir<kbd>0</kbd></button>
-    <button class="hb" id="bSpread" title="Redisperser les pièces isolées (R)">Disperser<kbd>R</kbd></button>
+    <button class="hb" id="bSpread" title="Redisperser les pièces isolées (E)">Disperser<kbd>E</kbd></button>
     <button class="hb" id="bSound" aria-pressed="true" title="Couper ou remettre le son (M)">Son<kbd>M</kbd></button>
     <button class="hb" id="bSet" hidden title="Paramètres (O)">Paramètres<kbd>O</kbd></button>
     <button class="hb" id="bHelp" title="Liste des commandes (H)">Commandes<kbd>H</kbd></button>
@@ -289,9 +293,9 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         <dt>Flèches · ZQSD / WASD</dt><dd>Déplacer la vue (Maj : plus vite)</dd>
         <dt>Tab · Maj+Tab</dt><dd>Sélectionner la pièce ou le groupe suivant / précédent</dd>
         <dt>Flèches (avec sélection)</dt><dd>Déplacer la sélection (Maj : plus vite), elle se pose seule après un court instant</dd>
-        <dt>T</dt><dd>Tourner la sélection d'un quart de tour</dd>
+        <dt>R (ou T)</dt><dd>Tourner la pièce sélectionnée d'un quart de tour</dd>
         <dt>Entrée · Échap</dt><dd>Poser la sélection · désélectionner</dd>
-        <dt>G · I · P · R</dt><dd>Grille · filigrane · aperçu · redisperser les pièces isolées</dd>
+        <dt>G · I · P · E</dt><dd>Grille · filigrane · aperçu · étaler (redisperser) les pièces isolées</dd>
         <dt>M</dt><dd>Couper ou remettre le son</dd>
         <dt>O</dt><dd>Paramètres (sensibilité de la souris), sur ordinateur</dd>
       </dl>
@@ -299,7 +303,7 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
       <button class="btn big" id="hClose">Compris</button>
     </div></div>
     <div class="ov" id="room" hidden><div class="card">
-      <div class="rhead"><h2>Salon <span id="rCode"></span></h2><button class="hb" id="rInvite">Copier le lien</button><button class="hb" id="rClose" aria-label="Fermer">Fermer</button></div>
+      <div class="rhead"><h2>Salon <span id="rCode"></span></h2><button class="hb" id="rInvite">Copier le lien</button><button class="hb" id="rLock" hidden aria-pressed="false">Verrouiller</button><span id="rLockTag" class="locktag" hidden>Verrouillé</span><button class="hb" id="rClose" aria-label="Fermer">Fermer</button></div>
       <div class="rname"><label for="rName">Votre pseudo</label><input id="rName" maxlength="20" autocomplete="nickname"><button class="hb" id="rNameOk">Valider</button></div>
       <div class="tabs" role="tablist"><button class="hb" role="tab" id="tMsg" aria-selected="true" aria-controls="pMsg">Messages</button><button class="hb" role="tab" id="tSc" aria-selected="false" aria-controls="pSc">Scores</button></div>
       <div id="pMsg" role="tabpanel" aria-labelledby="tMsg">
@@ -972,8 +976,8 @@ addEventListener('keydown',e=>{
     case'g':toggle('bGrid');break;
     case'i':toggle('bGhost');break;
     case'p':toggle('bThumb');break;
-    case'r':spread();break;
-    case't':if(sel&&sel.alive)rotateGroup(sel,...center(sel.ps[0]));break;
+    case'e':spread();break;
+    case'r':case't':if(sel&&sel.alive)rotateGroup(sel,...center(sel.ps[0]));break;
     case'm':toggleSound();break;
     case'o':if(!$('bSet').hidden)openSettings();break;
     case'h':case'?':$('help').hidden=false;$('hClose').focus();break;
@@ -1240,7 +1244,7 @@ function mpOnMsg(from,d){
 function mpOnServer(m){
   if(!m||typeof m!=='object')return;
   if(m.t==='welcome'){
-    MP.on=true;MP.me=m.you;MP.host=m.host;MP.players=new Map();
+    MP.on=true;MP.me=m.you;MP.host=m.host;MP.players=new Map();MP.locked=!!m.locked;
     for(const p of m.players||[])MP.players.set(p.pid,{name:p.name,color:p.color});
     if(MP.isHost())MP.gotHist=true;
     chatAdd({ts:Date.now(),sys:true,text:MP.isHost()?`Salon ${MP.code} créé. Envoyez le lien d'invitation aux autres joueurs.`:`Vous avez rejoint le salon ${MP.code}.`});
@@ -1262,6 +1266,7 @@ function mpOnServer(m){
     if(p)chatAdd({ts:Date.now(),sys:true,text:m.kicked?`${p.name} a été expulsé par l'hôte.`:`${p.name} a quitté le salon.`});
     const sc=MP.scores.get(m.pid);if(sc){sc.gone=true;renderScores()}
   }else if(m.t==='kicked'){MP.kicked=true;return
+  }else if(m.t==='lock'){MP.locked=!!m.locked;const t=MP.locked?'Le salon est verrouillé : plus personne ne peut le rejoindre.':'Le salon est déverrouillé : on peut de nouveau le rejoindre.';chatAdd({ts:Date.now(),sys:true,text:t});if(!$('game').hidden)toast(MP.locked?'Salon verrouillé':'Salon déverrouillé')
   }else if(m.t==='host'){
     const was=MP.isHost();MP.host=m.pid;
     if(MP.isHost()&&!was){for(const[g,by]of MP.held)if(!MP.players.has(by))MP.held.delete(g);toast('Vous êtes maintenant l\'hôte de la partie')}
@@ -1280,10 +1285,10 @@ function mpConnect(code){
   ws.onclose=()=>{if(MP.ws!==ws)return;const was=MP.on,kicked=MP.kicked;MP.kicked=false;mpReset();
     if(kicked){if(!$('game').hidden)closeGame();mpMsg('Vous avez été expulsé du salon par l\'hôte.',true);mpUi();return}
     if(!$('game').hidden&&board){toast('Connexion au salon perdue : la partie continue en solo')}
-    else mpMsg(was?'Connexion au salon perdue.':'Impossible de rejoindre ce salon (plein ou introuvable).',true);
+    else mpMsg(was?'Connexion au salon perdue.':'Impossible de rejoindre ce salon (plein, verrouillé ou introuvable).',true);
     mpUi()};
 }
-function mpReset(){MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
+function mpReset(){MP.locked=false;MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
   MP.chat=[];MP.unread=0;MP.gotHist=false;MP.scores=new Map();$('room').hidden=true;renderChat();renderScores();
   try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch(e){}}
 function mpLeave(quiet){const ws=MP.ws;mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
@@ -1308,6 +1313,7 @@ async function mpJoin(raw){
   try{
     const r=await fetch('/api/rooms/'+code,{cache:'no-store'}),j=await r.json();
     if(!j||!j.players){mpMsg('Salon introuvable : personne n\'y est connecté.',true);return}
+    if(j.locked){mpMsg('Ce salon est verrouillé par l\'hôte : personne ne peut le rejoindre pour le moment.',true);return}
     if(j.players>=(j.max||8)){mpMsg('Ce salon est plein.',true);return}
   }catch(e){mpMsg('Serveur injoignable.',true);return}
   mpConnect(code);
@@ -1330,6 +1336,11 @@ function mpUi(){
   $('bNew').title=MP.guest()?'Quitter le salon et revenir à l\'accueil':MP.isHost()?'Retour au salon pour lancer un autre puzzle':'Retour à l\'accueil (la partie reste sauvegardée)';
   if(!on)return;
   $('mpRoom').textContent=MP.code;
+  for(const[b,tag,on,off]of[['mpLock','mpLockTag','Déverrouiller le salon','Verrouiller le salon'],['rLock','rLockTag','Déverrouiller','Verrouiller']]){
+    $(b).hidden=!MP.isHost();$(b).textContent=MP.locked?on:off;$(b).setAttribute('aria-pressed',!!MP.locked);
+    $(b).title=MP.locked?'Rouvrir le salon aux nouveaux joueurs':'Empêcher tout nouveau joueur de rejoindre le salon';
+    $(tag).hidden=MP.isHost()||!MP.locked;
+  }
   const ul=$('mpList');ul.textContent='';
   for(const[pid,p]of MP.players){
     const li=document.createElement('li'),dot=document.createElement('i'),nm=document.createElement('span');
@@ -1434,6 +1445,8 @@ function selTab(t){
 $('bRoom').onclick=()=>openRoom('msg');
 $('rClose').onclick=()=>{$('room').hidden=true;renderChat();cv.focus()};
 $('rInvite').onclick=copyInvite;
+const toggleLock=()=>{if(MP.isHost()&&MP.ws)try{MP.ws.send(JSON.stringify({lock:!MP.locked}))}catch(e){}};
+$('mpLock').onclick=toggleLock;$('rLock').onclick=toggleLock;
 $('tMsg').onclick=()=>selTab('msg');$('tSc').onclick=()=>selTab('sc');
 $('histSend').onclick=()=>chatSend($('histIn'));
 $('lobbySend').onclick=()=>chatSend($('lobbyIn'));

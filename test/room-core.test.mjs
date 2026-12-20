@@ -5,7 +5,7 @@ import * as core from '../worker/room-core.js';
 
 function fakeRoom() {
   const socks = [], atts = new Map();
-  let host = null;
+  let host = null, locked = false;
   const ad = {
     sockets: () => socks.filter(s => s.open),
     att: s => atts.get(s) || null,
@@ -14,9 +14,11 @@ function fakeRoom() {
     close: (s, code) => { s.open = false; s.code = code; },
     getHost: async () => host,
     setHost: async p => { host = p; },
+    getLocked: async () => locked,
+    setLocked: async b => { locked = !!b; },
   };
   const join = async () => {
-    const a = core.admit(ad);
+    const a = await core.admit(ad);
     if (!a.ok) return null;
     const s = { open: true, inbox: [] };
     socks.push(s); atts.set(s, a.att);
@@ -99,7 +101,7 @@ test('expulsion : seul l\'hôte expulse, le joueur est prévenu puis retiré', a
   assert.equal(c.code, 4003);
   assert.deepEqual(last(a), { t: 'leave', pid: pc, kicked: true });
   assert.deepEqual(last(b), { t: 'leave', pid: pc, kicked: true });
-  assert.equal(core.info(r.ad).players, 2);
+  assert.equal((await core.info(r.ad)).players, 2);
   // la fermeture qui suit ne renvoie pas un second départ
   const n = a.inbox.length;
   await core.onClose(r.ad, c);
@@ -107,4 +109,27 @@ test('expulsion : seul l\'hôte expulse, le joueur est prévenu puis retiré', a
   // c ne peut plus envoyer au salon
   await core.onMessage(r.ad, c, JSON.stringify({ to: 'all', d: 1 }));
   assert.equal(a.inbox.length, n);
+});
+
+test('verrou : seul l\'hôte verrouille, plus personne n\'entre, levé quand le salon se vide', async () => {
+  const r = fakeRoom();
+  const a = await r.join(), b = await r.join();
+  await core.onMessage(r.ad, b, JSON.stringify({ lock: true }));      // un invité ne peut pas
+  assert.equal((await core.info(r.ad)).locked, false);
+  await core.onMessage(r.ad, a, JSON.stringify({ lock: true }));
+  assert.deepEqual(last(b), { t: 'lock', locked: true });
+  assert.equal((await core.info(r.ad)).locked, true);
+  assert.equal(await r.join(), null);                                   // refusé
+  const refus = await core.admit(r.ad);
+  assert.equal(refus.status, 423);
+  await core.onMessage(r.ad, a, JSON.stringify({ lock: false }));
+  const c = await r.join();
+  assert.ok(c);
+  assert.equal(c.inbox[0].locked, false);
+  // le verrou survit au changement d'hôte, puis tombe quand tout le monde est parti
+  await core.onMessage(r.ad, a, JSON.stringify({ lock: true }));
+  await r.leave(a);
+  assert.equal((await core.info(r.ad)).locked, true);
+  await r.leave(b); await r.leave(c);
+  assert.equal((await core.info(r.ad)).locked, false);
 });

@@ -17,7 +17,7 @@ const atts = new WeakMap();
 function room(code) {
   let r = rooms.get(code);
   if (!r) {
-    r = { socks: new Set(), host: null };
+    r = { socks: new Set(), host: null, locked: false };
     r.ad = {
       sockets: () => [...r.socks],
       att: s => atts.get(s) || null,
@@ -26,6 +26,8 @@ function room(code) {
       close: (s, c, why) => { try { s.close(c, why); } catch {} },
       getHost: async () => r.host,
       setHost: async pid => { r.host = pid || null; },
+      getLocked: async () => r.locked,
+      setLocked: async b => { r.locked = !!b; },
     };
     rooms.set(code, r);
   }
@@ -45,7 +47,7 @@ export function start(port = 8787) {
     if (m) {
       const c = decodeURIComponent(m[1]).toUpperCase();
       if (!CODE.test(c)) return json({ error: 'code invalide' }, 400);
-      return json(core.info(room(c).ad));
+      return json(await core.info(room(c).ad));
     }
     if (url.pathname === '/' || url.pathname === '/index.html') {
       res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
@@ -55,13 +57,13 @@ export function start(port = 8787) {
   });
 
   const wss = new WebSocketServer({ noServer: true });
-  http.on('upgrade', (req, sock, head) => {
+  http.on('upgrade', async (req, sock, head) => {
     const m = new URL(req.url, 'http://x').pathname.match(/^\/ws\/([^/]+)$/);
     const c = m && decodeURIComponent(m[1]).toUpperCase();
     if (!c || !CODE.test(c)) { sock.destroy(); return; }
     const r = room(c);
-    const a = core.admit(r.ad);
-    if (!a.ok) { sock.write('HTTP/1.1 403 Forbidden\r\n\r\n'); sock.destroy(); return; }
+    const a = await core.admit(r.ad);
+    if (!a.ok) { sock.write(`HTTP/1.1 ${a.status} ${a.status === 423 ? 'Locked' : 'Forbidden'}\r\n\r\n`); sock.destroy(); return; }
     wss.handleUpgrade(req, sock, head, async ws => {
       atts.set(ws, a.att);
       r.socks.add(ws);

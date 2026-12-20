@@ -13,6 +13,8 @@
 //   close(s, c, r)   -> ferme la socket
 //   getHost()        -> pid de l'hôte enregistré, ou null (async)
 //   setHost(pid)     -> enregistre l'hôte, null pour effacer (async)
+//   getLocked()      -> salon verrouillé ? (async)
+//   setLocked(b)     -> verrouille / déverrouille (async)
 
 export const MAX_PLAYERS = 8;
 export const MAX_MSG = 200_000; // caractères par message
@@ -54,13 +56,15 @@ function take(pid) {
   return true;
 }
 
-export function info(ad) {
-  return { players: live(ad).length, max: MAX_PLAYERS };
+export async function info(ad) {
+  return { players: live(ad).length, max: MAX_PLAYERS, locked: !!(await ad.getLocked()) };
 }
 
 // Avant d'accepter la connexion : place libre ? quelles données pour ce joueur ?
-export function admit(ad) {
+export async function admit(ad) {
   const socks = live(ad);
+  // un salon vide n'est jamais verrouillé (le verrou est levé quand le dernier joueur part)
+  if (socks.length && (await ad.getLocked())) return { ok: false, status: 423, msg: 'Salon verrouillé' };
   if (socks.length >= MAX_PLAYERS) return { ok: false, status: 403, msg: 'Salon plein' };
   const used = new Set(socks.map(s => ad.att(s).color));
   const color = PALETTE.find(c => !used.has(c)) || PALETTE[0];
@@ -77,7 +81,7 @@ export async function joined(ad, sock) {
     host = ad.att(oldest).pid;
     await ad.setHost(host);
   }
-  ad.send(sock, JSON.stringify({ t: 'welcome', you: me.pid, host, players: list(ad) }));
+  ad.send(sock, JSON.stringify({ t: 'welcome', you: me.pid, host, players: list(ad), locked: !!(await ad.getLocked()) }));
   broadcast(ad, JSON.stringify({ t: 'join', pid: me.pid, name: me.name, color: me.color }), me.pid);
 }
 
@@ -90,6 +94,14 @@ export async function onMessage(ad, sock, raw) {
   let m;
   try { m = JSON.parse(raw); } catch { return; }
   if (!m || typeof m !== 'object' || Array.isArray(m)) return;
+
+  // verrou : seul l'hôte verrouille ou déverrouille le salon
+  if (typeof m.lock === 'boolean' && m.d === undefined) {
+    if ((await ad.getHost()) !== me.pid) return;
+    await ad.setLocked(m.lock);
+    broadcast(ad, JSON.stringify({ t: 'lock', locked: m.lock }));
+    return;
+  }
 
   // expulsion : seul l'hôte peut expulser, et pas lui-même
   if (typeof m.kick === 'string' && m.d === undefined) {
@@ -148,6 +160,7 @@ async function remove(ad, sock, kicked) {
       for (const s of rest) ad.send(s, JSON.stringify({ t: 'host', pid }));
     } else {
       await ad.setHost(null);
+      await ad.setLocked(false);
     }
   }
 }
