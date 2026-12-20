@@ -1,0 +1,51 @@
+import { DurableObject } from 'cloudflare:workers';
+import * as core from './room-core.js';
+
+// Un salon = un Durable Object (adossé à SQLite, donc utilisable sur le plan gratuit).
+// WebSocket Hibernation : le salon peut dormir entre deux messages sans couper les joueurs.
+// L'état qui doit survivre au sommeil est rangé dans le stockage (hôte) et dans les
+// « attachments » des sockets (pid, pseudo, couleur). Aucune image n'est stockée.
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.ad = {
+      sockets: () => this.ctx.getWebSockets(),
+      att: s => { try { return s.deserializeAttachment() || null; } catch { return null; } },
+      setAtt: (s, a) => { try { s.serializeAttachment(a); } catch {} },
+      send: (s, str) => { try { s.send(str); } catch {} },
+      close: (s, c, r) => { try { s.close(c, r); } catch {} },
+      getHost: async () => (await this.ctx.storage.get('host')) ?? null,
+      setHost: async pid => { if (pid) await this.ctx.storage.put('host', pid); else await this.ctx.storage.delete('host'); },
+    };
+  }
+
+  async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname.startsWith('/api/')) return Response.json(core.info(this.ad));
+    if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
+
+    const a = core.admit(this.ad);
+    if (!a.ok) return new Response(a.msg, { status: a.status });
+    const [client, server] = Object.values(new WebSocketPair());
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(a.att);
+    await core.joined(this.ad, server);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, message) {
+    await core.onMessage(this.ad, ws, message);
+  }
+
+  async webSocketClose(ws, code, reason) {
+    await core.onClose(this.ad, ws);
+    try {
+      if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason);
+      else ws.close();
+    } catch {}
+  }
+
+  async webSocketError(ws) {
+    await core.onClose(this.ad, ws);
+  }
+}

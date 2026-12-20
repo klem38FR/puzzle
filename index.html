@@ -63,6 +63,21 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
 .rtxt b{font-family:"Baloo 2";font-size:22px;line-height:1.1}
 .rtxt span{font-weight:700}
 .rtxt small{color:var(--mute);font-size:13px}
+#mp{grid-column:1/-1;background:var(--panel);border:2px solid var(--line);border-radius:18px;padding:12px 16px}
+#mp .mph{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 14px}
+#mp .mph b{font-family:"Baloo 2";font-size:22px}
+#mp .mph small{color:var(--mute);font-size:13px}
+#mp input{min-height:44px;padding:8px 12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink);font:inherit;font-weight:700}
+#mpName{width:13ch}#mpCode{width:10ch;text-transform:uppercase;letter-spacing:.08em}
+#mp label{display:flex;align-items:center;gap:8px;font-weight:700}
+#mpRoom{font-family:"Baloo 2";font-size:24px;letter-spacing:.06em}
+#mpList{list-style:none;margin:10px 0 0;padding:0;display:flex;flex-wrap:wrap;gap:6px}
+#mpList li{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;background:var(--bg);font-weight:700;font-size:14px}
+#mpList i{width:12px;height:12px;border-radius:50%;display:inline-block}
+#mpList small{color:var(--mute);font-weight:600}
+#mpState{display:block;margin-top:8px;font-weight:700}
+#mpMsg{color:var(--mute);font-size:14px}#mpMsg.err{color:var(--acc);font-weight:700}
+#setup.guest #colImg,#setup.guest .opts,#setup.guest #resume{display:none}
 </style>
 <div id="setup">
   <div class="wrap">
@@ -70,12 +85,32 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
       <h1>Puzzle photo</h1>
       <p>Votre image, découpée en pièces. Rien n'est envoyé : tout se passe dans votre navigateur, qui garde aussi votre partie en cours.</p>
     </header>
+    <section id="mp" hidden aria-label="Multijoueur">
+      <div class="mph"><b>Jouer à plusieurs</b><small>Jusqu'à 8 joueurs sur le même puzzle. L'image est relayée par le salon sans y être stockée.</small></div>
+      <div id="mpOut" class="row">
+        <label>Pseudo <input id="mpName" maxlength="20" autocomplete="nickname" placeholder="Joueur"></label>
+        <button type="button" class="btn" id="mpCreate">Créer un salon</button>
+        <span style="color:var(--mute)">ou</span>
+        <input id="mpCode" maxlength="7" placeholder="ABC-DEF" aria-label="Code du salon" autocomplete="off">
+        <button type="button" class="btn" id="mpJoin">Rejoindre</button>
+        <span id="mpMsg" role="status"></span>
+      </div>
+      <div id="mpIn" hidden>
+        <div class="row" style="margin-top:8px">
+          <span>Salon <span id="mpRoom"></span></span>
+          <button type="button" class="btn" id="mpCopy">Copier le lien d'invitation</button>
+          <button type="button" class="btn" id="mpLeave">Quitter le salon</button>
+        </div>
+        <ul id="mpList"></ul>
+        <span id="mpState" role="status"></span>
+      </div>
+    </section>
     <div id="resume" hidden>
       <img id="rimg" alt="Image de la partie en cours">
       <div class="rtxt"><b>Partie en cours</b><span id="rinfo"></span><small>Commencer une nouvelle partie remplacera celle-ci.</small></div>
       <div class="row" style="margin:0"><button type="button" class="btn big" id="bResume">Reprendre</button><button type="button" class="btn" id="bForget">Effacer</button></div>
     </div>
-    <div>
+    <div id="colImg">
       <label id="drop" for="file" tabindex="0">
         <div class="hint" id="hint"><b>Déposez une image ici</b><span>ou cliquez pour en choisir une. Vous pouvez aussi coller (Ctrl+V).</span></div>
         <img id="pv" alt="Aperçu de l'image choisie" hidden>
@@ -140,6 +175,8 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
     <span class="stat" id="prog">0 / 0 <small>placées</small></span>
     <span class="stat" id="time">00:00</span>
     <span class="stat"><small id="mname"></small></span>
+    <span class="stat" id="mpHud" hidden></span>
+    <button class="hb" id="bInvite" hidden title="Copier le lien d'invitation du salon">Inviter</button>
     <span class="sp"></span>
     <button class="hb" id="bGrid" aria-pressed="false" title="Afficher ou masquer la grille (G)">Grille<kbd>G</kbd></button>
     <button class="hb" id="bGhost" aria-pressed="false" title="Image en filigrane sur le plateau (I)">Filigrane<kbd>I</kbd></button>
@@ -196,6 +233,10 @@ const seeded=a=>()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imu
 const rnd=(a,b)=>a+rng()*(b-a);
 const fmt=n=>n.toLocaleString('fr-FR');
 let srcImg=null,nCount=100,mode='classic';
+/* état du multijoueur (le code est plus bas, section « multijoueur ») */
+const MP={on:false,ws:null,code:'',me:'',host:'',players:new Map(),held:new Map(),inGame:false,building:false,q:[],rx:null,img:null,b64:null,kb:null,cx:null,cy:null,last:'',
+  isHost(){return this.on&&this.me===this.host},guest(){return this.on&&this.me!==this.host},
+  send(to,d){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify({to,d}))}};
 
 /* ---------- découpe ---------- */
 function edgePts(x0,y0,x1,y1,md,base,border,q){
@@ -347,6 +388,8 @@ const tick=()=>new Promise(r=>setTimeout(r,0));
 
 async function startGame(saved,blob){
   let md;
+  noSave=MP.on;  // en multijoueur, rien n'est écrit dans le navigateur (ni l'image, ni la partie)
+  if(MP.isHost()){MP.inGame=false;MP.send('all',{k:'prep'})}
   src=document.createElement('canvas');const sx=src.getContext('2d');sx.imageSmoothingQuality='high';
   if(saved){
     md=saved.md;cols=saved.cols;rows=saved.rows;seed=saved.seed;
@@ -414,7 +457,8 @@ async function startGame(saved,blob){
   prog(1,'Prêt');
   zRef=Math.min(vw/W,vh/H)*.9;fitAll();zMin=z*.4;zMax=Math.max(zRef*6,.6*Math.min(vw,vh)/Math.min(cw,ch));
   $('load').hidden=true;t0=performance.now()-(saved?saved.el||0:0);playing=true;updHud();cv.focus();dirty=true;
-  if(!saved)src.toBlob(b=>{if(b)DB.set('img',b).then(saveNow).catch(()=>storeFail())},'image/jpeg',.92);
+  if(!saved&&!noSave)src.toBlob(b=>{if(b)DB.set('img',b).then(saveNow).catch(()=>storeFail())},'image/jpeg',.92);
+  if(MP.isHost())mpHostStarted();
 }
 /* ---------- sauvegarde (IndexedDB du navigateur) ---------- */
 const DB=(()=>{let op;
@@ -422,7 +466,7 @@ const DB=(()=>{let op;
   const run=(m,f)=>open().then(db=>new Promise((res,rej)=>{const t=db.transaction('kv',m),q=f(t.objectStore('kv'));t.oncomplete=()=>res(q.result);t.onerror=t.onabort=()=>rej(t.error)}));
   return{get:k=>run('readonly',s=>s.get(k)),set:(k,v)=>run('readwrite',s=>s.put(v,k)),del:k=>run('readwrite',s=>s.delete(k))};
 })();
-let seed=0,curMd='classic',saveT=0,warned=false;
+let seed=0,curMd='classic',saveT=0,warned=false,noSave=false;
 function storeFail(){if(!warned){warned=true;toast('Sauvegarde impossible dans ce navigateur')}}
 function snapshot(){
   const r=v=>Math.round(v*100)/100;
@@ -430,8 +474,8 @@ function snapshot(){
     order:order.map(g=>[r(g.ox),r(g.oy),...g.ps.map(p=>p.i)]),locked:pieces.filter(p=>p.locked).map(p=>p.i),
     opts:[showGrid,ghost,!$('thumb').hidden,muted],pct:placed/N};
 }
-function queueSave(){if(!board||!playing)return;clearTimeout(saveT);saveT=setTimeout(saveNow,600)}
-function saveNow(){clearTimeout(saveT);if(!board||!playing)return;DB.set('game',snapshot()).catch(storeFail)}
+function queueSave(){if(!board||!playing||noSave)return;clearTimeout(saveT);saveT=setTimeout(saveNow,600)}
+function saveNow(){clearTimeout(saveT);if(!board||!playing||noSave)return;DB.set('game',snapshot()).catch(storeFail)}
 setInterval(()=>{if(playing&&!$('game').hidden&&!document.hidden)saveNow()},15000);
 addEventListener('pagehide',saveNow);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)saveNow()});
@@ -492,29 +536,33 @@ function occupied(x,y,g,h){
 function nbrs(p){const o=[];if(p.r>0)o.push(pieces[p.i-cols]);if(p.r<rows-1)o.push(pieces[p.i+cols]);if(p.c>0)o.push(pieces[p.i-1]);if(p.c<cols-1)o.push(pieces[p.i+1]);return o}
 function toTop(g){const i=order.indexOf(g);if(i>=0){order.splice(i,1);order.push(g)}}
 function unorder(g){const i=order.indexOf(g);if(i>=0)order.splice(i,1)}
+// renvoie ce qui s'est passé (groupes absorbés, fusion, pose) pour le relayer aux autres joueurs
 function dropGroup(g){
-  if(!g||!g.alive)return;
+  const res={ab:[],m:false,l:false};
+  if(!g||!g.alive)return res;
   const sn=Math.min(cw,ch)*.25,s2=sn*sn;
-  if(g.ox*g.ox+g.oy*g.oy<s2){lock(g);poc();queueSave();return}
+  if(g.ox*g.ox+g.oy*g.oy<s2){lock(g);poc();queueSave();res.l=true;return res}
   let merged=false,again=true;
   while(again){
     again=false;
     search:for(const p of g.ps)for(const q of nbrs(p)){
       if(q.locked)continue;const h=groups[q.g];if(h===g)continue;
+      if(MP.on&&MP.held.has(h.id))continue;  // un autre joueur tient ce groupe : pas de fusion
       const dx=h.ox-g.ox,dy=h.oy-g.oy;if(dx*dx+dy*dy>=s2)continue;
       // anti-pile : pas d'autre pièce indépendante à l'endroit de la jonction
       if(occupied(h.ox+p.cx,h.oy+p.cy,g,h)||occupied(h.ox+q.cx,h.oy+q.cy,g,h))continue;
       g.ox=h.ox;g.oy=h.oy;
       for(const r of h.ps){idxDel(r);r.g=g.id;g.ps.push(r)}
-      h.ps=[];h.alive=false;unorder(h);if(sel===h)sel=g;
+      h.ps=[];h.alive=false;unorder(h);if(sel===h)sel=g;res.ab.push(h.id);
       merged=again=true;break search;
     }
   }
   for(const p of g.ps){idxDel(p);idxAdd(p)}
   if(merged)flashes.push({ps:g.ps.slice(),t:performance.now(),c:'255,255,255'});
-  if(g.ox*g.ox+g.oy*g.oy<s2)lock(g);
+  if(g.ox*g.ox+g.oy*g.oy<s2){lock(g);res.l=true}
   if(merged||!g.alive)poc();
   dirty=true;queueSave();
+  res.m=merged;return res;
 }
 function lock(g){
   g.ox=g.oy=0;
@@ -533,7 +581,7 @@ function drawLocked(p){
 }
 function win(){
   playing=false;tEnd=performance.now();bctx.drawImage(src,0,0);
-  clearTimeout(saveT);DB.del('game').catch(()=>{});DB.del('img').catch(()=>{});
+  clearTimeout(saveT);if(!noSave){DB.del('game').catch(()=>{});DB.del('img').catch(()=>{})}
   $('wtxt').textContent=`Puzzle de ${fmt(N)} pièces terminé en ${clock(tEnd-t0)}.`;
   $('win').hidden=false;$('wAgain').focus();fitBoard();
 }
@@ -646,6 +694,20 @@ function render(){
   flashes=flashes.filter(f=>now-f.t<700);
   for(const f of flashes){const a=1-(now-f.t)/700,p0=f.ps[0],g=p0.locked?{ox:0,oy:0}:groups[p0.g];outlineG(f.ps,g.ox,g.oy,`rgba(${f.c},${a})`,3)}
   if(flashes.length)dirty=true;
+  if(MP.on)drawPeers(outlineG);
+}
+/* pièces tenues et curseurs des autres joueurs */
+function drawPeers(outlineG){
+  for(const[gid,pid]of MP.held){if(pid===MP.me)continue;const g=groups[gid],pl=MP.players.get(pid);if(g&&g.alive&&pl)outlineG(g.ps,g.ox,g.oy,pl.color,3)}
+  ctx.setTransform(dpr,0,0,dpr,0,0);ctx.font='800 13px Nunito,sans-serif';ctx.textBaseline='middle';
+  for(const[pid,pl]of MP.players){
+    if(pid===MP.me||pl.x==null)continue;
+    const sx=pl.x*z+tx,sy=pl.y*z+ty;if(sx<-20||sy<-20||sx>vw+20||sy>vh+20)continue;
+    ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+3,sy+17);ctx.lineTo(sx+7.5,sy+12.5);ctx.lineTo(sx+14,sy+13);ctx.closePath();
+    ctx.fillStyle=pl.color;ctx.fill();ctx.lineWidth=1.5;ctx.strokeStyle='#08262b';ctx.stroke();
+    const w=ctx.measureText(pl.name).width+12;ctx.fillStyle=pl.color;ctx.beginPath();ctx.roundRect(sx+12,sy+16,w,20,6);ctx.fill();
+    ctx.fillStyle='#08262b';ctx.fillText(pl.name,sx+18,sy+26.5);
+  }
 }
 (function loop(){if(dirty&&!$('game').hidden)render();requestAnimationFrame(loop)})();
 
@@ -663,14 +725,15 @@ cv.addEventListener('pointerdown',e=>{
   if(!board)return;cv.focus();if(actx&&actx.state==='suspended')actx.resume();
   try{cv.setPointerCapture(e.pointerId)}catch(_){}
   const[sx,sy]=pos(e);ptrs.set(e.pointerId,[sx,sy]);
-  if(ptrs.size===2){if(drag){const g=drag.g;drag=null;dropGroup(g)}pan=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,z,tx,ty};return}
+  if(ptrs.size===2){if(drag){const g=drag.g;drag=null;release(g)}pan=null;const[a,b]=[...ptrs.values()];pinch={d:Math.hypot(a[0]-b[0],a[1]-b[1])||1,cx:(a[0]+b[0])/2,cy:(a[1]+b[1])/2,z,tx,ty};return}
   if(ptrs.size>2)return;
-  if(e.button===0&&!spaceDown){const g=hit(sx,sy);if(g){toTop(g);sel=g;drag={g,sx,sy,ox:g.ox,oy:g.oy};cv.style.cursor='grabbing';dirty=true;return}}
+  if(e.button===0&&!spaceDown){const g=hit(sx,sy);if(g&&grab(g)){toTop(g);sel=g;drag={g,sx,sy,ox:g.ox,oy:g.oy};cv.style.cursor='grabbing';dirty=true;return}}
   pan={sx,sy,tx,ty};cv.style.cursor='grabbing';
 });
 let hoverQ=false,lastXY=[0,0];
 cv.addEventListener('pointermove',e=>{
   const[sx,sy]=pos(e);if(ptrs.has(e.pointerId))ptrs.set(e.pointerId,[sx,sy]);
+  MP.cx=(sx-tx)/z;MP.cy=(sy-ty)/z;
   if(pinch&&ptrs.size>=2){const[a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]),cx=(a[0]+b[0])/2,cy=(a[1]+b[1])/2;
     const wx=(pinch.cx-pinch.tx)/pinch.z,wy=(pinch.cy-pinch.ty)/pinch.z;z=clampZ(pinch.z*d/pinch.d);tx=cx-wx*z;ty=cy-wy*z;dirty=true;updHud();return}
   if(drag){drag.g.ox=drag.ox+(sx-drag.sx)/z;drag.g.oy=drag.oy+(sy-drag.sy)/z;dirty=true;return}
@@ -681,7 +744,7 @@ cv.addEventListener('pointermove',e=>{
 function endPtr(e){
   ptrs.delete(e.pointerId);
   if(pinch){if(ptrs.size<2)pinch=null;return}
-  if(drag){const g=drag.g;drag=null;dropGroup(g)}
+  if(drag){const g=drag.g;drag=null;release(g)}
   pan=null;cv.style.cursor='grab';
 }
 cv.addEventListener('pointerup',endPtr);cv.addEventListener('pointercancel',endPtr);
@@ -691,11 +754,11 @@ cv.addEventListener('wheel',e=>{e.preventDefault();if(!board)return;const[sx,sy]
 function selectNext(back){
   const n=groups.length;if(!n)return;
   for(let k=1;k<=n;k++){const i=((selCursor+(back?-k:k))%n+n)%n,g=groups[i];
-    if(g.alive){selCursor=i;sel=g;toTop(g);centerOn(g);return}}
+    if(g.alive&&!heldByOther(g)){selCursor=i;sel=g;toTop(g);centerOn(g);return}}
 }
 function moveSel(dx,dy){
-  if(!sel||!sel.alive)return;sel.ox+=dx;sel.oy+=dy;centerOn(sel);dirty=true;
-  clearTimeout(kTimer);kTimer=setTimeout(()=>dropGroup(sel),450);
+  if(!sel||!sel.alive||!grab(sel))return;sel.ox+=dx;sel.oy+=dy;centerOn(sel);dirty=true;MP.kb=sel;
+  const g=sel;clearTimeout(kTimer);kTimer=setTimeout(()=>{MP.kb=null;release(g)},450);
 }
 const busy=()=>!$('load').hidden;
 addEventListener('keydown',e=>{
@@ -720,7 +783,7 @@ addEventListener('keydown',e=>{
     case'm':toggleSound();break;
     case'h':case'?':$('help').hidden=false;$('hClose').focus();break;
     case'Tab':e.preventDefault();selectNext(e.shiftKey);break;
-    case'Enter':if(sel){clearTimeout(kTimer);dropGroup(sel)}break;
+    case'Enter':if(sel){clearTimeout(kTimer);MP.kb=null;release(sel)}break;
     case'Escape':sel=null;dirty=true;break;
     case' ':e.preventDefault();spaceDown=true;cv.style.cursor='grab';break;
     default:return;
@@ -732,10 +795,12 @@ function toggle(id,quiet){
   if(id==='bGrid')showGrid=on;if(id==='bGhost')ghost=on;if(id==='bThumb')$('thumb').hidden=!on;dirty=true;if(!quiet)queueSave();
 }
 function spread(){
-  const singles=order.filter(g=>g.ps.length===1);if(!singles.length)return;
+  if(MP.guest()){MP.send('host',{k:'sp'});return}  // c'est l'hôte qui disperse, pour tout le monde
+  const singles=order.filter(g=>g.ps.length===1&&!(MP.on&&MP.held.has(g.id)));if(!singles.length)return;
   const slots=scatterSlots(singles.length);
   singles.sort(()=>Math.random()-.5).forEach((g,k)=>{const p=g.ps[0];g.ox=slots[k][0]-p.cx;g.oy=slots[k][1]-p.cy;idxDel(p);idxAdd(p)});
   dirty=true;queueSave();
+  if(MP.isHost())mpSendPos('all',singles);
 }
 $('bGrid').onclick=()=>toggle('bGrid');$('bGhost').onclick=()=>toggle('bGhost');$('bThumb').onclick=()=>toggle('bThumb');
 $('bIn').onclick=()=>zoomAt(1.25,vw/2,vh/2);$('bOut').onclick=()=>zoomAt(.8,vw/2,vh/2);
@@ -743,9 +808,314 @@ $('bFit').onclick=fitAll;$('bSound').onclick=toggleSound;$('bSpread').onclick=sp
 $('bHelp').onclick=()=>{$('help').hidden=false;$('hClose').focus()};
 $('hClose').onclick=()=>{$('help').hidden=true;cv.focus()};
 $('wClose').onclick=()=>{$('win').hidden=true;cv.focus()};
-function backToSetup(){saveNow();playing=false;board=null;atlas=[];pieces=[];groups=[];order=[];hash=new Map();$('game').hidden=true;$('setup').hidden=false;drawPreviews();checkSaved()}
+function backToSetup(){
+  if(MP.guest())mpLeave();                                   // un invité qui quitte sort du salon
+  else if(MP.isHost()){MP.inGame=false;MP.send('all',{k:'end'})}  // l'hôte ramène tout le monde au salon
+  closeGame();
+}
+function closeGame(){saveNow();playing=false;board=null;drag=null;sel=null;atlas=[];pieces=[];groups=[];order=[];hash=new Map();MP.held.clear();$('game').hidden=true;$('setup').hidden=false;drawPreviews();checkSaved();mpUi()}
 $('bNew').onclick=backToSetup;
-$('wAgain').onclick=backToSetup;
+$('wAgain').onclick=()=>{if(MP.guest()){MP.inGame=false;closeGame()}else backToSetup()};
+
+/* ---------- multijoueur ----------
+   Un salon Cloudflare (Durable Object) relaie les messages ; le navigateur de l'hôte fait foi.
+   - L'hôte envoie l'image (ré-encodée en JPEG par son navigateur) et l'état de la partie
+     à chaque joueur qui arrive. La découpe n'est pas envoyée : elle est rejouée à partir de la graine.
+   - Prendre une pièce : demande à l'hôte, qui la verrouille pour un seul joueur.
+   - Déplacer : position diffusée ~15 fois par seconde avec le curseur.
+   - Poser : l'hôte calcule le résultat (fusion, pose définitive) et le diffuse à tous.
+   - Si l'hôte part, le salon désigne le joueur le plus ancien, qui a déjà tout l'état. */
+const CHUNK=150000,MAX_IMG=15e6,CODE_RE=/^[A-HJ-NP-Z]{3}-[A-HJ-NP-Z]{3}$/;
+const isInt=(v,lo,hi)=>Number.isInteger(v)&&v>=lo&&v<hi;
+const isNum=v=>typeof v==='number'&&Number.isFinite(v)&&Math.abs(v)<1e7;
+const gOk=v=>isInt(v,0,N)&&!!groups[v];
+const heldByOther=g=>MP.on&&MP.held.has(g.id)&&MP.held.get(g.id)!==MP.me;
+const normCode=s=>{const t=String(s||'').toUpperCase().replace(/[^A-Z]/g,'');return t.length===6?t.slice(0,3)+'-'+t.slice(3):''};
+
+// prendre une pièce ou un groupe : true si on peut le déplacer
+function grab(g){
+  if(!MP.on)return true;
+  const h=MP.held.get(g.id);if(h===MP.me)return true;if(h)return false;
+  MP.held.set(g.id,MP.me);
+  if(MP.isHost())MP.send('all',{k:'h',g:g.id,by:MP.me});else MP.send('host',{k:'g',g:g.id});
+  return true;
+}
+// lâcher : en solo on pose directement ; en multi, c'est l'hôte qui calcule
+function release(g){
+  if(!g)return;
+  if(!MP.on){dropGroup(g);return}
+  if(heldByOther(g))return;
+  MP.held.delete(g.id);
+  if(MP.isHost()){hostResolve(g);return}
+  if(!g.alive)return;
+  mpTick(true);MP.send('host',{k:'d',g:g.id,ox:g.ox,oy:g.oy});
+}
+function hostResolve(g){
+  if(!g.alive)return;
+  const r=dropGroup(g);
+  MP.send('all',{k:'r',g:g.id,ox:g.ox,oy:g.oy,ps:g.ps.map(p=>p.i),ab:r.ab,m:r.m,l:r.l});
+}
+function mpSendPos(to,gs){
+  const a=gs.filter(g=>g.alive).map(g=>[g.id,g.ox,g.oy]);
+  for(let i=0;i<a.length;i+=2000)MP.send(to,{k:'pos',a:a.slice(i,i+2000)});
+}
+function cancelDrag(g){if(drag&&drag.g===g){g.ox=drag.ox;g.oy=drag.oy;drag=null;cv.style.cursor='grab'}if(MP.kb===g){clearTimeout(kTimer);MP.kb=null}}
+
+// position du curseur (et de la pièce tenue), ~15 fois par seconde, seulement si elle a changé
+function mpTick(force){
+  if(!MP.on||!MP.inGame||(document.hidden&&!force)||MP.cx==null)return;
+  const g=drag?drag.g:(MP.kb&&MP.kb.alive&&MP.held.get(MP.kb.id)===MP.me?MP.kb:null);
+  const d={k:'p',x:Math.round(MP.cx),y:Math.round(MP.cy)};
+  if(g){d.g=g.id;d.ox=Math.round(g.ox*10)/10;d.oy=Math.round(g.oy*10)/10}
+  const s=JSON.stringify(d);if(s===MP.last)return;MP.last=s;MP.send('all',d);
+}
+setInterval(mpTick,66);
+
+/* --- côté hôte --- */
+const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
+function mpHostStarted(){MP.img=null;MP.b64=null;MP.held.clear();MP.inGame=true;mpUi();mpSendInit('all')}
+async function mpSendInit(to){
+  if(!MP.b64){
+    const b=await new Promise(r=>src.toBlob(r,'image/jpeg',.9));  // pixels ré-encodés par le navigateur, jamais le fichier d'origine
+    if(!b||b.size>MAX_IMG){toast('Image trop lourde pour le multijoueur');return}
+    MP.img=b;MP.b64=await blobToB64(b);
+  }
+  if(!MP.isHost()||!MP.inGame)return;
+  const s=snapshot();delete s.opts;
+  s.order=order.map(g=>[g.ox,g.oy,...g.ps.map(p=>p.i)]);  // positions exactes (la sauvegarde locale les arrondit)
+  const st=JSON.stringify({s,held:[...MP.held]}),b64=MP.b64,id=Math.random().toString(36).slice(2,10);
+  const sn=Math.ceil(st.length/CHUNK),inn=Math.ceil(b64.length/CHUNK);
+  MP.send(to,{k:'init',id,sn,in:inn,size:MP.img.size});
+  for(let i=0;i<sn;i++)MP.send(to,{k:'c',id,p:'s',i,s:st.slice(i*CHUNK,(i+1)*CHUNK)});
+  for(let i=0;i<inn;i++)MP.send(to,{k:'c',id,p:'i',i,s:b64.slice(i*CHUNK,(i+1)*CHUNK)});
+}
+function hostGrab(from,d){
+  if(!MP.inGame||!gOk(d.g))return;
+  const g=groups[d.g],h=MP.held.get(d.g);
+  if(!g.alive||(h&&h!==from)){MP.send(from,{k:'no',g:d.g,ox:g.ox,oy:g.oy});return}
+  MP.held.set(d.g,from);MP.send('all',{k:'h',g:d.g,by:from});toTop(g);dirty=true;
+}
+function hostDrop(from,d){
+  if(!MP.inGame||!gOk(d.g)||!isNum(d.ox)||!isNum(d.oy))return;
+  const g=groups[d.g],h=MP.held.get(d.g);
+  if(!g.alive||(h&&h!==from)){if(g.alive)mpSendPos(from,[g]);return}
+  MP.held.delete(d.g);g.ox=d.ox;g.oy=d.oy;hostResolve(g);
+}
+
+/* --- côté invité : réception de l'image et de l'état --- */
+function mpRx(from,d){
+  if(from!==MP.host)return;
+  if(d.k==='init'){
+    if(typeof d.id!=='string'||!isInt(d.sn,1,400)||!isInt(d.in,1,200)||!isInt(d.size,1,MAX_IMG+1))return;
+    MP.rx={id:d.id,sn:d.sn,in:d.in,s:[],i:[],ns:0,ni:0};mpState('Réception de l\'image… 0 %');return;
+  }
+  const rx=MP.rx;if(!rx||d.id!==rx.id||typeof d.s!=='string')return;
+  if(d.p==='s'&&isInt(d.i,0,rx.sn)&&rx.s[d.i]==null){rx.s[d.i]=d.s;rx.ns++}
+  else if(d.p==='i'&&isInt(d.i,0,rx.in)&&rx.i[d.i]==null){rx.i[d.i]=d.s;rx.ni++}
+  else return;
+  mpState(`Réception de l'image… ${Math.floor((rx.ns+rx.ni)/(rx.sn+rx.in)*100)} %`);
+  if(rx.ns===rx.sn&&rx.ni===rx.in){MP.rx=null;mpStartFrom(rx).catch(()=>mpState('La partie reçue est illisible.'))}
+}
+function okSnapshot(s){
+  return s&&typeof s==='object'&&isInt(s.cols,1,2001)&&isInt(s.rows,1,2001)&&s.cols*s.rows<=12000&&
+    isInt(s.W,1,8193)&&isInt(s.H,1,8193)&&Object.hasOwn(MNAME,s.md)&&isInt(s.seed,0,4294967296)&&
+    Array.isArray(s.order)&&s.order.length<=s.cols*s.rows&&s.order.every(e=>Array.isArray(e)&&e.length>=3&&e.length<=12002&&e.every(isNum))&&
+    Array.isArray(s.locked)&&s.locked.every(v=>isInt(v,0,s.cols*s.rows))&&(s.el==null||isNum(s.el));
+}
+async function mpStartFrom(rx){
+  const st=JSON.parse(rx.s.join('')),s=st&&st.s;
+  if(!okSnapshot(s))throw 0;
+  const bin=atob(rx.i.join(''));if(bin.length>MAX_IMG)throw 0;
+  const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+  if(!(u[0]===0xFF&&u[1]===0xD8&&u[2]===0xFF))throw 0;  // JPEG uniquement
+  const blob=new Blob([u],{type:'image/jpeg'});           // reste en mémoire, jamais écrit sur le disque
+  s.opts=[showGrid,ghost,!$('thumb').hidden,muted];       // on garde ses propres réglages d'affichage
+  MP.building=true;MP.q=[];MP.inGame=false;
+  try{await startGame(s,blob)}finally{MP.building=false}
+  MP.held.clear();
+  for(const e of Array.isArray(st.held)?st.held:[])if(Array.isArray(e)&&gOk(e[0])&&typeof e[1]==='string'&&MP.players.has(e[1]))MP.held.set(e[0],e[1]);
+  MP.inGame=true;mpUi();
+  const q=MP.q;MP.q=[];for(const[f,d]of q)mpOnMsg(f,d);
+}
+
+/* --- application des messages de jeu --- */
+function applyP(from,d){
+  const pl=MP.players.get(from);if(!pl)return;
+  if(isNum(d.x)&&isNum(d.y)){pl.x=d.x;pl.y=d.y;dirty=true}
+  if(d.g==null||!gOk(d.g)||!isNum(d.ox)||!isNum(d.oy))return;
+  const g=groups[d.g];
+  if(g.alive&&MP.held.get(d.g)===from){g.ox=d.ox;g.oy=d.oy;dirty=true}
+}
+function applyHold(d){
+  if(!gOk(d.g))return;const g=groups[d.g];
+  if(d.by==null){MP.held.delete(d.g);dirty=true;return}
+  if(typeof d.by!=='string'||!MP.players.has(d.by))return;
+  if(d.by!==MP.me)cancelDrag(g);
+  MP.held.set(d.g,d.by);toTop(g);dirty=true;
+}
+function applyRes(d){
+  if(!gOk(d.g)||!isNum(d.ox)||!isNum(d.oy)||!Array.isArray(d.ps)||!d.ps.length||d.ps.length>N||!Array.isArray(d.ab))return;
+  if(!d.ps.every(i=>isInt(i,0,N)&&!pieces[i].locked)||!d.ab.every(i=>isInt(i,0,N)))return;
+  const g=groups[d.g];
+  for(const hid of d.ab){
+    if(hid===d.g)continue;const h=groups[hid];
+    for(const r of h.ps)idxDel(r);
+    h.ps=[];if(h.alive){h.alive=false;unorder(h)}
+    if(sel===h)sel=g;cancelDrag(h);MP.held.delete(hid);
+  }
+  const ids=new Set(d.ps);
+  for(const i of ids){const p=pieces[i];if(p.g!==g.id){const o=groups[p.g],k=o.ps.indexOf(p);if(k>=0)o.ps.splice(k,1);if(!o.ps.length&&o.alive){o.alive=false;unorder(o)}}}
+  for(const p of g.ps)idxDel(p);
+  g.ps=[...ids].map(i=>pieces[i]);for(const p of g.ps)p.g=g.id;
+  if(drag&&drag.g===g)drag=null;
+  g.ox=d.ox;g.oy=d.oy;MP.held.delete(g.id);
+  if(!g.alive){g.alive=true;order.push(g)}
+  if(d.l){lock(g);poc()}
+  else{for(const p of g.ps)idxAdd(p);if(d.m){flashes.push({ps:g.ps.slice(),t:performance.now(),c:'255,255,255'});poc()}}
+  dirty=true;
+}
+function applyPos(d){
+  if(!Array.isArray(d.a))return;
+  for(const e of d.a){
+    if(!Array.isArray(e)||!gOk(e[0])||!isNum(e[1])||!isNum(e[2]))continue;
+    const g=groups[e[0]];if(!g.alive||heldByOther(g))continue;
+    if(drag&&drag.g===g)continue;
+    g.ox=e[1];g.oy=e[2];for(const p of g.ps){idxDel(p);idxAdd(p)}
+    if(MP.held.get(g.id)===MP.me&&!(MP.kb===g))MP.held.delete(g.id);
+  }
+  dirty=true;
+}
+function mpOnMsg(from,d){
+  if(!d||typeof d!=='object'||typeof d.k!=='string')return;
+  if(MP.isHost()){
+    if(d.k==='hello'){if(MP.inGame)mpSendInit(from);else MP.send(from,{k:'lobby'});return}
+    if(!MP.inGame)return;
+    if(d.k==='p')applyP(from,d);
+    else if(d.k==='g')hostGrab(from,d);
+    else if(d.k==='d')hostDrop(from,d);
+    else if(d.k==='sp')spread();
+    return;
+  }
+  const fromHost=from===MP.host;
+  if(d.k==='init'||d.k==='c')return mpRx(from,d);
+  if(fromHost&&(d.k==='lobby'||d.k==='prep'||d.k==='end')){
+    if(d.k==='end'&&!$('game').hidden){MP.inGame=false;closeGame()}
+    mpState(d.k==='prep'?'L\'hôte prépare le puzzle…':'En attente de l\'hôte : il choisit l\'image et lance la partie.');return;
+  }
+  if(!MP.inGame){if(MP.building)MP.q.push([from,d]);return}
+  if(d.k==='p')applyP(from,d);
+  else if(!fromHost)return;
+  else if(d.k==='h')applyHold(d);
+  else if(d.k==='no'){if(gOk(d.g)){const g=groups[d.g];cancelDrag(g);if(MP.held.get(d.g)===MP.me)MP.held.delete(d.g);if(g.alive&&isNum(d.ox)&&isNum(d.oy)){g.ox=d.ox;g.oy=d.oy}dirty=true}}
+  else if(d.k==='r')applyRes(d);
+  else if(d.k==='pos')applyPos(d);
+}
+
+/* --- connexion au salon --- */
+function mpOnServer(m){
+  if(!m||typeof m!=='object')return;
+  if(m.t==='welcome'){
+    MP.on=true;MP.me=m.you;MP.host=m.host;MP.players=new Map();
+    for(const p of m.players||[])MP.players.set(p.pid,{name:p.name,color:p.color});
+    try{history.replaceState(null,'','?room='+MP.code)}catch(e){}
+    if(MP.guest())MP.send('host',{k:'hello'});
+    mpUi();return;
+  }
+  if(!MP.on)return;
+  if(m.t==='join'){MP.players.set(m.pid,{name:m.name,color:m.color});if(MP.inGame)toast(`${m.name} a rejoint la partie`)}
+  else if(m.t==='name'){const p=MP.players.get(m.pid);if(p)p.name=m.name}
+  else if(m.t==='leave'){
+    const p=MP.players.get(m.pid);MP.players.delete(m.pid);
+    const freed=[];for(const[g,by]of MP.held)if(by===m.pid){MP.held.delete(g);freed.push(groups[g])}
+    if(MP.isHost()&&freed.length)mpSendPos('all',freed.filter(Boolean));  // remet tout le monde d'accord sur la position
+    if(p&&MP.inGame)toast(`${p.name} a quitté la partie`);dirty=true;
+  }else if(m.t==='host'){
+    const was=MP.isHost();MP.host=m.pid;
+    if(MP.isHost()&&!was){for(const[g,by]of MP.held)if(!MP.players.has(by))MP.held.delete(g);toast('Vous êtes maintenant l\'hôte de la partie')}
+    else if(MP.guest()&&!MP.inGame&&!MP.building){MP.rx=null;MP.send('host',{k:'hello'})}
+  }else if(m.t==='msg')mpOnMsg(m.from,m.d);
+  mpUi();
+}
+function mpConnect(code){
+  mpLeave(true);
+  const name=($('mpName').value.trim()||'Joueur').slice(0,20);
+  try{localStorage.setItem('puzzle-name',name)}catch(e){}
+  const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/${code}`);
+  MP.ws=ws;MP.code=code;mpMsg('Connexion…');
+  ws.onopen=()=>{if(MP.ws===ws){ws.send(JSON.stringify({name}));mpMsg('')}};
+  ws.onmessage=e=>{if(MP.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch(_){return}mpOnServer(m)};
+  ws.onclose=()=>{if(MP.ws!==ws)return;const was=MP.on;mpReset();
+    if(!$('game').hidden&&board){toast('Connexion au salon perdue : la partie continue en solo')}
+    else mpMsg(was?'Connexion au salon perdue.':'Impossible de rejoindre ce salon (plein ou introuvable).',true);
+    mpUi()};
+}
+function mpReset(){MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
+  try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch(e){}}
+function mpLeave(quiet){const ws=MP.ws;mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
+function mpMsg(t,err){const e=$('mpMsg');e.textContent=t||'';e.className=err?'err':''}
+function mpState(t){$('mpState').textContent=t}
+async function mpJoin(raw){
+  const code=normCode(raw);if(!CODE_RE.test(code)){mpMsg('Code invalide : 6 lettres, comme ABC-DEF.',true);return}
+  try{
+    const r=await fetch('/api/rooms/'+code,{cache:'no-store'}),j=await r.json();
+    if(!j||!j.players){mpMsg('Salon introuvable : personne n\'y est connecté.',true);return}
+    if(j.players>=(j.max||8)){mpMsg('Ce salon est plein.',true);return}
+  }catch(e){mpMsg('Serveur injoignable.',true);return}
+  mpConnect(code);
+}
+async function mpCreate(){
+  try{const r=await fetch('/api/rooms',{method:'POST'}),j=await r.json();if(!CODE_RE.test(j.code))throw 0;mpConnect(j.code)}
+  catch(e){mpMsg('Impossible de créer un salon pour le moment.',true)}
+}
+const inviteLink=()=>`${location.origin}${location.pathname}?room=${MP.code}`;
+async function copyInvite(){
+  const l=inviteLink();
+  try{await navigator.clipboard.writeText(l);toast('Lien copié');mpMsg('')}catch(e){prompt('Lien à envoyer aux autres joueurs :',l)}
+}
+function mpUi(){
+  const on=MP.on;
+  $('mpOut').hidden=on;$('mpIn').hidden=!on;$('setup').classList.toggle('guest',MP.guest());
+  $('mpHud').hidden=!on;$('bInvite').hidden=!on;
+  $('bNew').textContent=MP.guest()?'Quitter le salon':'Nouvelle partie';
+  $('bNew').title=MP.guest()?'Quitter le salon et revenir à l\'accueil':MP.isHost()?'Retour au salon pour lancer un autre puzzle':'Retour à l\'accueil (la partie reste sauvegardée)';
+  if(!on)return;
+  $('mpRoom').textContent=MP.code;
+  const ul=$('mpList');ul.textContent='';
+  for(const[pid,p]of MP.players){
+    const li=document.createElement('li'),dot=document.createElement('i'),nm=document.createElement('span');
+    dot.style.background=p.color;nm.textContent=p.name;li.append(dot,nm);
+    const tags=[pid===MP.host&&'hôte',pid===MP.me&&'vous'].filter(Boolean);
+    if(tags.length){const s=document.createElement('small');s.textContent=tags.join(', ');li.append(s)}
+    ul.append(li);
+  }
+  $('mpHud').innerHTML='';const n=MP.players.size;
+  $('mpHud').append(Object.assign(document.createElement('small'),{textContent:`${n} joueur${n>1?'s':''}${MP.isHost()?' (hôte)':''}`}));
+  $('mpHud').title=`Salon ${MP.code}`;$('bInvite').title=`Copier le lien d'invitation du salon ${MP.code}`;
+  if(MP.isHost())mpState(MP.inGame?'Partie en cours : les nouveaux joueurs la rejoignent directement.':'Vous êtes l\'hôte : choisissez une image et les options, puis « Commencer la partie ». Tous les joueurs du salon la recevront.');
+  else if(!MP.inGame&&!MP.rx&&!$('mpState').textContent)mpState('En attente de l\'hôte : il choisit l\'image et lance la partie.');
+}
+$('mpCreate').onclick=mpCreate;
+$('mpJoin').onclick=()=>mpJoin($('mpCode').value);
+$('mpCode').addEventListener('keydown',e=>{if(e.key==='Enter')mpJoin($('mpCode').value)});
+$('mpCopy').onclick=copyInvite;$('bInvite').onclick=copyInvite;
+$('mpLeave').onclick=()=>{mpLeave();mpState('')};
+$('mpName').addEventListener('change',()=>{const n=$('mpName').value.trim().slice(0,20);try{localStorage.setItem('puzzle-name',n)}catch(e){}if(MP.ws&&MP.ws.readyState===1)MP.ws.send(JSON.stringify({name:n||'Joueur'}))});
+try{$('mpName').value=localStorage.getItem('puzzle-name')||''}catch(e){}
+// le multijoueur n'apparaît que si la page est servie par le serveur du jeu (pas en fichier local ni sur GitHub Pages)
+(async()=>{
+  if(!/^https?:$/.test(location.protocol))return;
+  try{const r=await fetch('/api/health',{cache:'no-store'}),j=await r.json();if(!j||j.ok!==true)return}catch(e){return}
+  $('mp').hidden=false;
+  const c=normCode(new URLSearchParams(location.search).get('room'));
+  if(c){$('mpCode').value=c;mpJoin(c)}
+})();
+
+// accès en lecture pour les tests automatisés (actif seulement avec ?test=1 dans l'adresse)
+if(/[?&]test=1/.test(location.search))window.__pz={
+  state:()=>({N,placed,playing,inGame:MP.inGame,host:MP.host,me:MP.me,held:[...MP.held],
+    groups:order.map(g=>[g.id,Math.round(g.ox*10)/10,Math.round(g.oy*10)/10,g.ps.map(p=>p.i).sort((a,b)=>a-b).join(',')]).sort((a,b)=>a[0]-b[0])}),
+  at:(gid,home)=>{const g=groups[gid],p=g.ps[0],r=cv.getBoundingClientRect();return[(home?0:g.ox)*z+p.cx*z+tx+r.left,(home?0:g.oy)*z+p.cy*z+ty+r.top]},
+  nb:gid=>{const p=groups[gid].ps[0];return nbrs(p).map(q=>q.g)}};
 
 drawPreviews();checkSaved();
 document.fonts?.ready.then(drawPreviews);
