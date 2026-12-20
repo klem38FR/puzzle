@@ -16,15 +16,17 @@ export class Room extends DurableObject {
       close: (s, c, r) => { try { s.close(c, r); } catch {} },
       getHost: async () => (await this.ctx.storage.get('host')) ?? null,
       setHost: async pid => { if (pid) await this.ctx.storage.put('host', pid); else await this.ctx.storage.delete('host'); },
+      getLocked: async () => (await this.ctx.storage.get('locked')) === true,
+      setLocked: async b => { if (b) await this.ctx.storage.put('locked', true); else await this.ctx.storage.delete('locked'); },
     };
   }
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (url.pathname.startsWith('/api/')) return Response.json(core.info(this.ad));
+    if (url.pathname.startsWith('/api/')) return Response.json(await core.info(this.ad));
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
 
-    const a = core.admit(this.ad);
+    const a = await core.admit(this.ad);
     if (!a.ok) return new Response(a.msg, { status: a.status });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
