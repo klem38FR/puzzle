@@ -14,9 +14,10 @@ L'image ne quitte pas le navigateur.
 
 ## Règles
 
-- Une pièce posée à sa place se fige.
-- Deux pièces qui vont ensemble s'attachent quand on les accole, sauf si d'autres pièces libres se trouvent au même endroit.
-- Un « poc » signale chaque pièce placée ou rattachée, et une fanfare de trompettes salue le cadre terminé. Les sons sont synthétisés (Web Audio), sans fichier audio.
+- Les pièces arrivent tournées au hasard (par quarts de tour). Un clic ou un toucher bref sur une pièce la tourne d'un quart de tour dans le sens horaire, avec tout son groupe. Maintenir et glisser la déplace sans la tourner.
+- Une pièce posée à sa place se fige, seulement si elle est à l'endroit.
+- Deux pièces qui vont ensemble s'attachent quand on les accole, si elles sont tournées dans le même sens et qu'aucune autre pièce libre ne se trouve au même endroit.
+- Un « poc » signale chaque pièce placée ou rattachée, une fanfare de trompettes salue le cadre terminé, et la victoire se fête avec une fanfare plus longue et une pluie de cotillons (désactivée si le système demande de réduire les animations). Les sons sont synthétisés (Web Audio), sans fichier audio.
 - L'avancement s'affiche en pièces et en pourcentage.
 
 ## Sauvegarde
@@ -29,14 +30,19 @@ La sauvegarde reste propre à ce navigateur et à cet appareil : elle disparaît
 
 | Action | Souris | Clavier |
 |---|---|---|
-| Déplacer une pièce ou un groupe | Glisser | Tab / Maj+Tab pour sélectionner, flèches pour déplacer (Maj : plus vite), Entrée pour poser |
-| Zoomer / dézoomer | Molette, pincement | + / − |
+| Tourner une pièce ou un groupe | Clic ou toucher bref | T (sélection) |
+| Déplacer une pièce ou un groupe | Maintenir et glisser | Tab / Maj+Tab pour sélectionner, flèches pour déplacer (Maj : plus vite), Entrée pour poser |
+| Zoomer / dézoomer | Molette, pincer à deux doigts | + / − |
 | Tout voir / cadrer le plateau | Bouton « Tout voir » | 0 / B |
-| Déplacer la vue | Clic droit, clic milieu, espace + glisser, ou glisser dans le vide | Flèches (sans sélection), ZQSD / WASD |
+| Déplacer la vue | Glisser dans le vide, deux doigts, clic droit, clic milieu, ou espace + glisser | Flèches (sans sélection), ZQSD / WASD |
 | Grille / filigrane / aperçu | Boutons | G / I / P |
 | Redisperser les pièces isolées | Bouton « Disperser » | R |
 | Couper / remettre le son | Bouton « Son » | M |
 | Liste des commandes | Bouton « Commandes » | H |
+
+## Mobile
+
+Le jeu se joue au doigt : toucher pour tourner, glisser pour déplacer, deux doigts pour zoomer et déplacer la vue. La barre d'outils défile horizontalement sur les petits écrans. Sur téléphone, préférez 500 pièces ou moins : 10 000 pièces demandent beaucoup de mémoire.
 
 ## Limites
 
