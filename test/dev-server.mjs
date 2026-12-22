@@ -17,7 +17,7 @@ const atts = new WeakMap();
 function room(code) {
   let r = rooms.get(code);
   if (!r) {
-    r = { socks: new Set(), host: null, locked: false };
+    r = { socks: new Set(), host: null, locked: false, members: new Map() };
     r.ad = {
       sockets: () => [...r.socks],
       att: s => atts.get(s) || null,
@@ -28,6 +28,9 @@ function room(code) {
       setHost: async pid => { r.host = pid || null; },
       getLocked: async () => r.locked,
       setLocked: async b => { r.locked = !!b; },
+      getMember: async pid => r.members.get(pid) ?? null,
+      setMember: async (pid, m) => { if (m) r.members.set(pid, m); else r.members.delete(pid); },
+      listMembers: async () => [...r.members],
     };
     rooms.set(code, r);
   }
@@ -58,18 +61,20 @@ export function start(port = 8787) {
 
   const wss = new WebSocketServer({ noServer: true });
   http.on('upgrade', async (req, sock, head) => {
-    const m = new URL(req.url, 'http://x').pathname.match(/^\/ws\/([^/]+)$/);
+    const u = new URL(req.url, 'http://x');
+    const m = u.pathname.match(/^\/ws\/([^/]+)$/);
     const c = m && decodeURIComponent(m[1]).toUpperCase();
     if (!c || !CODE.test(c)) { sock.destroy(); return; }
     const r = room(c);
-    const a = await core.admit(r.ad);
+    const resume = { pid: u.searchParams.get('pid'), tok: u.searchParams.get('tok') };
+    const a = await core.admit(r.ad, resume.pid && resume.tok ? resume : null);
     if (!a.ok) { sock.write(`HTTP/1.1 ${a.status} ${a.status === 423 ? 'Locked' : 'Forbidden'}\r\n\r\n`); sock.destroy(); return; }
     wss.handleUpgrade(req, sock, head, async ws => {
       atts.set(ws, a.att);
       r.socks.add(ws);
       ws.on('message', (data, isBinary) => core.onMessage(r.ad, ws, isBinary ? data : data.toString()));
-      ws.on('close', async () => { await core.onClose(r.ad, ws); r.socks.delete(ws); if (!r.socks.size) rooms.delete(c); });
-      await core.joined(r.ad, ws);
+      ws.on('close', async code => { await core.onClose(r.ad, ws, code); r.socks.delete(ws); if (!r.socks.size && !r.members.size) rooms.delete(c); });
+      await core.joined(r.ad, ws, a);
     });
   });
   return new Promise(res => http.listen(port, () => res(http)));

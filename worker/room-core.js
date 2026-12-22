@@ -15,9 +15,19 @@
 //   setHost(pid)     -> enregistre l'hôte, null pour effacer (async)
 //   getLocked()      -> salon verrouillé ? (async)
 //   setLocked(b)     -> verrouille / déverrouille (async)
+//   getMember(pid)   -> place gardée d'un joueur {tok, at, name, color, gone?} ou null (async)
+//   setMember(pid,m) -> enregistre la place, null pour l'effacer (async)
+//   listMembers()    -> [[pid, m], ...] (async)
+//
+// Reconnexion : à l'arrivée, chaque joueur reçoit un jeton secret. Si sa connexion coupe
+// (autrement qu'en quittant volontairement, code 1000), sa place est gardée GRACE ms :
+// en revenant avec son pid et son jeton, il retrouve son identité (pseudo, couleur, score
+// chez les autres), même si le salon est verrouillé entre-temps.
 
 export const MAX_PLAYERS = 8;
 export const MAX_MSG = 200_000; // caractères par message
+export const GRACE = 5 * 60_000; // durée pendant laquelle une place reste gardée après une coupure
+const DAY = 24 * 3600_000;
 const RATE = 60;    // messages par seconde rendus au seau
 const BURST = 400;  // taille du seau (envoi de l'image en morceaux)
 const PALETTE = ['#ffcf3d', '#5fd0c8', '#ff7a59', '#b58cff', '#7ddc6a', '#ff6fae', '#6fb4ff', '#f2f2f2'];
@@ -31,6 +41,12 @@ function newPid() {
   const a = crypto.getRandomValues(new Uint8Array(8));
   return 'p' + [...a].map(b => (b % 36).toString(36)).join('');
 }
+
+function newTok() {
+  const a = crypto.getRandomValues(new Uint8Array(18));
+  return [...a].map(b => (b % 36).toString(36)).join('');
+}
+const fresh = (m, now) => m && !(m.gone && now - m.gone > GRACE) && now - m.at < DAY;
 
 function live(ad) {
   return ad.sockets().filter(s => ad.att(s));
@@ -60,20 +76,50 @@ export async function info(ad) {
   return { players: live(ad).length, max: MAX_PLAYERS, locked: !!(await ad.getLocked()) };
 }
 
+// Des joueurs coupés ont-ils encore leur place gardée ?
+async function waiting(ad, now) {
+  for (const [, m] of await ad.listMembers()) if (fresh(m, now)) return true;
+  return false;
+}
+
 // Avant d'accepter la connexion : place libre ? quelles données pour ce joueur ?
-export async function admit(ad) {
+// resume = {pid, tok} quand un joueur revient après une coupure.
+export async function admit(ad, resume) {
+  const now = Date.now();
   const socks = live(ad);
-  // un salon vide n'est jamais verrouillé (le verrou est levé quand le dernier joueur part)
-  if (socks.length && (await ad.getLocked())) return { ok: false, status: 423, msg: 'Salon verrouillé' };
+  // ménage : places gardées trop longtemps
+  for (const [pid, m] of await ad.listMembers()) if (!fresh(m, now)) await ad.setMember(pid, null);
+
+  if (resume && typeof resume.pid === 'string' && typeof resume.tok === 'string') {
+    const m = await ad.getMember(resume.pid);
+    if (fresh(m, now) && m.tok === resume.tok) {
+      const old = find(ad, resume.pid); // ancienne connexion pas encore fermée côté salon
+      if (socks.filter(s => s !== old).length >= MAX_PLAYERS) return { ok: false, status: 403, msg: 'Salon plein' };
+      return { ok: true, back: true, replace: old, att: { pid: resume.pid, name: m.name, color: m.color, at: m.at, tok: m.tok } };
+    }
+    // jeton inconnu ou expiré : on le traite comme une nouvelle arrivée
+  }
+
+  if (await ad.getLocked()) {
+    // verrouillé tant qu'il reste quelqu'un, présent ou en train de revenir
+    if (socks.length || (await waiting(ad, now))) return { ok: false, status: 423, msg: 'Salon verrouillé' };
+    await ad.setLocked(false);
+  }
   if (socks.length >= MAX_PLAYERS) return { ok: false, status: 403, msg: 'Salon plein' };
   const used = new Set(socks.map(s => ad.att(s).color));
   const color = PALETTE.find(c => !used.has(c)) || PALETTE[0];
-  return { ok: true, att: { pid: newPid(), name: 'Joueur', color, at: Date.now() } };
+  return { ok: true, back: false, att: { pid: newPid(), name: 'Joueur', color, at: now, tok: newTok() } };
 }
 
-// Juste après l'acceptation.
-export async function joined(ad, sock) {
+// Juste après l'acceptation (a = résultat d'admit).
+export async function joined(ad, sock, a = {}) {
+  if (a.replace && a.replace !== sock) {
+    // le joueur revient alors que son ancienne connexion traînait encore : on la retire sans annoncer de départ
+    ad.setAtt(a.replace, null);
+    ad.close(a.replace, 4001, 'remplacée par une nouvelle connexion');
+  }
   const me = ad.att(sock);
+  await ad.setMember(me.pid, { tok: me.tok, at: me.at, name: me.name, color: me.color });
   let host = await ad.getHost();
   if (!host || !find(ad, host) || host === me.pid) {
     // pas d'hôte présent : le plus ancien joueur le devient (souvent celui qui arrive)
@@ -81,11 +127,13 @@ export async function joined(ad, sock) {
     host = ad.att(oldest).pid;
     await ad.setHost(host);
   }
-  ad.send(sock, JSON.stringify({ t: 'welcome', you: me.pid, host, players: list(ad), locked: !!(await ad.getLocked()) }));
-  broadcast(ad, JSON.stringify({ t: 'join', pid: me.pid, name: me.name, color: me.color }), me.pid);
+  ad.send(sock, JSON.stringify({ t: 'welcome', you: me.pid, tok: me.tok, back: !!a.back, host, players: list(ad), locked: !!(await ad.getLocked()) }));
+  broadcast(ad, JSON.stringify({ t: 'join', pid: me.pid, name: me.name, color: me.color, back: !!a.back }), me.pid);
 }
 
 export async function onMessage(ad, sock, raw) {
+  // signal de maintien (sur Cloudflare, le runtime y répond seul sans réveiller le salon)
+  if (raw === 'ping') return ad.send(sock, 'pong');
   if (typeof raw !== 'string') return ad.close(sock, 1003, 'texte uniquement');
   if (raw.length > MAX_MSG) return ad.close(sock, 1009, 'message trop gros');
   const me = ad.att(sock);
@@ -109,6 +157,7 @@ export async function onMessage(ad, sock, raw) {
     const target = find(ad, m.kick);
     if (!target) return;
     ad.send(target, JSON.stringify({ t: 'kicked' }));
+    await ad.setMember(m.kick, null); // pas de retour possible par reconnexion
     await remove(ad, target, true);
     ad.setAtt(target, null); // la socket ne compte plus dans le salon, même avant sa fermeture
     ad.close(target, 4003, 'expulsé par l\'hôte');
@@ -120,6 +169,7 @@ export async function onMessage(ad, sock, raw) {
     const name = cleanName(m.name);
     if (name !== me.name) {
       ad.setAtt(sock, { ...me, name });
+      await ad.setMember(me.pid, { tok: me.tok, at: me.at, name, color: me.color });
       broadcast(ad, JSON.stringify({ t: 'name', pid: me.pid, name }));
     }
     return;
@@ -138,7 +188,12 @@ export async function onMessage(ad, sock, raw) {
   }
 }
 
-export async function onClose(ad, sock) {
+// code 1000 : le joueur a quitté volontairement ; sinon (coupure, onglet fermé…) sa place est gardée.
+export async function onClose(ad, sock, code) {
+  const me = ad.att(sock);
+  if (!me) return;
+  if (code === 1000) await ad.setMember(me.pid, null);
+  else await ad.setMember(me.pid, { tok: me.tok, at: me.at, name: me.name, color: me.color, gone: Date.now() });
   await remove(ad, sock, false);
 }
 
@@ -160,7 +215,8 @@ async function remove(ad, sock, kicked) {
       for (const s of rest) ad.send(s, JSON.stringify({ t: 'host', pid }));
     } else {
       await ad.setHost(null);
-      await ad.setLocked(false);
+      // le verrou tombe quand tout le monde est parti, sauf si des joueurs coupés peuvent encore revenir
+      if (!(await waiting(ad, Date.now()))) await ad.setLocked(false);
     }
   }
 }

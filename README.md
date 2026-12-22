@@ -59,7 +59,7 @@ Jusqu'à 8 joueurs peuvent faire le même puzzle ensemble. Le bloc « Jouer à p
 
 4. L'hôte peut expulser un joueur : bouton « Expulser » à côté de son nom, dans la liste du salon avant la partie, ou dans l'onglet « Scores » du bouton « Salon » en partie. Un second clic dans les 3 secondes confirme. Le salon vérifie que la demande vient bien de l'hôte, ferme la connexion du joueur et prévient les autres (« … a été expulsé par l'hôte »). Le joueur expulsé revient à l'accueil avec un message. Il peut toutefois revenir avec le lien d'invitation, sauf si le salon est verrouillé : il n'y a pas de comptes, donc rien ne permet de le reconnaître.
 
-   L'hôte peut aussi **verrouiller le salon** (bouton « Verrouiller le salon » dans le salon, ou « Verrouiller » dans le panneau « Salon » en partie) : plus personne ne peut le rejoindre, et les autres joueurs voient l'étiquette « Salon verrouillé ». Le même bouton le déverrouille. Le salon vérifie que la demande vient de l'hôte et refuse lui-même les nouvelles connexions. Le verrou reste en place si l'hôte change, et il est levé quand le dernier joueur quitte le salon. Attention : un joueur déjà présent dont la connexion coupe ne peut pas revenir tant que le salon est verrouillé.
+   L'hôte peut aussi **verrouiller le salon** (bouton « Verrouiller le salon » dans le salon, ou « Verrouiller » dans le panneau « Salon » en partie) : plus personne ne peut le rejoindre, et les autres joueurs voient l'étiquette « Salon verrouillé ». Le même bouton le déverrouille. Le salon vérifie que la demande vient de l'hôte et refuse lui-même les nouvelles connexions. Le verrou reste en place si l'hôte change, et il est levé quand le dernier joueur quitte le salon (sauf si des joueurs coupés peuvent encore revenir, voir « Coupures et reconnexion »). Un joueur déjà présent dont la connexion coupe peut revenir même si le salon est verrouillé.
 
 5. Le pseudo se change à tout moment : dans le salon, ou en partie depuis le bouton « Salon » (touche C).
 
@@ -83,6 +83,16 @@ Fonctionnement :
 - L'image passe par le salon sans y être stockée. L'hôte n'envoie jamais le fichier d'origine : il envoie les pixels ré-encodés en JPEG par son navigateur, ce qui élimine les données cachées et les métadonnées (EXIF, GPS). Chez les autres joueurs, l'image est vérifiée (taille, en-tête JPEG), puis décodée en mémoire. Elle n'est jamais enregistrée sur leur appareil.
 - La découpe n'est pas envoyée : chaque navigateur la rejoue à partir de la même graine.
 - Si l'hôte quitte la partie, le joueur arrivé le plus tôt prend sa place. Il a déjà tout l'état de la partie, donc le jeu continue.
+Coupures et reconnexion :
+
+- **Signal de maintien** : chaque joueur envoie un `ping` toutes les 25 secondes environ, et le salon répond `pong`. Cloudflare ferme une connexion WebSocket muette au bout d'environ 100 secondes : sans ce signal, une pause où personne ne bougeait suffisait à couper tout le monde. Sur Cloudflare, la réponse est faite par le système lui-même (`setWebSocketAutoResponse`), sans réveiller le salon.
+- **Connexion morte** : si plus rien n'arrive pendant 75 secondes (150 secondes quand l'onglet est en arrière-plan), la page considère la connexion comme morte, la ferme et se reconnecte.
+- **Reconnexion automatique** : après une coupure, la partie reste à l'écran (« Reconnexion… » dans la barre du haut) et la page réessaie pendant environ 4 min 30, de plus en plus espacé (1 s, 2 s, 3 s, 5 s… puis toutes les 30 s), et tout de suite au retour du réseau ou de l'onglet. Les autres voient « … a quitté la partie », puis « … est de retour ».
+- **Même place** : à l'arrivée, chaque joueur reçoit un jeton secret, gardé dans l'onglet (sessionStorage). Avec lui, le joueur retrouve son identité (pseudo, couleur, score), même si le salon a été verrouillé ou si son ancienne connexion traînait encore. La place est gardée 5 minutes après la coupure. Elle ne l'est pas après un départ volontaire (« Quitter le salon ») ni après une expulsion. Recharger la page pendant ces 5 minutes ramène aussi à sa place.
+- **Reprise de l'état** : un invité qui revient redemande l'état de la partie à l'hôte. S'il a encore l'image, l'hôte ne la renvoie pas : seul l'état (positions, pièces posées, scores) repasse, et le cadrage de l'écran est conservé. Ce qui a été fait pendant la coupure est remplacé par l'état de l'hôte.
+- **Coupure de l'hôte** : le joueur arrivé le plus tôt devient l'hôte tout de suite, et l'ancien hôte revient comme invité. Si tout le monde est coupé en même temps (redémarrage du salon par Cloudflare), le premier qui revient devient l'hôte et les autres reprennent son état.
+- **Journaux** : chaque fermeture de connexion est notée dans les journaux du Worker (tableau de bord Cloudflare, Workers > puzzle-multi > Observability), avec son code et sa raison.
+
 - En multijoueur, rien n'est sauvegardé dans le navigateur, et la partie solo sauvegardée n'est pas modifiée.
 - Ce qui reste possible : un joueur qui voit l'image peut toujours en faire une capture d'écran.
 

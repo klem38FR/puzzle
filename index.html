@@ -344,7 +344,7 @@ const rnd=(a,b)=>a+rng()*(b-a);
 const fmt=n=>n.toLocaleString('fr-FR');
 let srcImg=null,nCount=100,mode='classic';
 /* état du multijoueur (le code est plus bas, section « multijoueur ») */
-const MP={on:false,ws:null,code:'',me:'',host:'',players:new Map(),held:new Map(),inGame:false,building:false,q:[],rx:null,img:null,b64:null,kb:null,cx:null,cy:null,last:'',
+const MP={on:false,ws:null,code:'',me:'',host:'',tok:'',recon:null,lastRx:0,lastPing:0,lastBlob:null,players:new Map(),held:new Map(),inGame:false,building:false,q:[],rx:null,img:null,b64:null,kb:null,cx:null,cy:null,last:'',
   chat:[],unread:0,gotHist:false,lastChat:0,scores:new Map(),
   isHost(){return this.on&&this.me===this.host},guest(){return this.on&&this.me!==this.host},
   send(to,d){if(this.ws&&this.ws.readyState===1)this.ws.send(JSON.stringify({to,d}))}};
@@ -1092,8 +1092,8 @@ setInterval(mpTick,66);
 /* --- côté hôte --- */
 const blobToB64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(b)});
 function mpHostStarted(){MP.img=null;MP.b64=null;MP.held.clear();MP.inGame=true;scoreReset();mpUi();mpSendInit('all')}
-async function mpSendInit(to){
-  if(!MP.b64){
+async function mpSendInit(to,noImg){
+  if(!noImg&&!MP.b64){
     const b=await new Promise(r=>src.toBlob(r,'image/jpeg',.9));  // pixels ré-encodés par le navigateur, jamais le fichier d'origine
     if(!b||b.size>MAX_IMG){toast('Image trop lourde pour le multijoueur');return}
     MP.img=b;MP.b64=await blobToB64(b);
@@ -1101,9 +1101,9 @@ async function mpSendInit(to){
   if(!MP.isHost()||!MP.inGame)return;
   const s=snapshot();delete s.opts;
   s.order=order.map(g=>[g.ox,g.oy,g.rot,...g.ps.map(p=>p.i)]);  // positions exactes (la sauvegarde locale les arrondit)
-  const st=JSON.stringify({s,held:[...MP.held],sc:[...MP.scores].map(([pid,v])=>[pid,v.name,v.color,v.pts])}),b64=MP.b64,id=Math.random().toString(36).slice(2,10);
-  const sn=Math.ceil(st.length/CHUNK),inn=Math.ceil(b64.length/CHUNK);
-  MP.send(to,{k:'init',id,sn,in:inn,size:MP.img.size});
+  const st=JSON.stringify({s,held:[...MP.held],sc:[...MP.scores].map(([pid,v])=>[pid,v.name,v.color,v.pts])}),b64=MP.b64||'',id=Math.random().toString(36).slice(2,10);
+  const sn=Math.ceil(st.length/CHUNK),inn=noImg?0:Math.ceil(b64.length/CHUNK);   // reprise : l'invité a déjà l'image
+  MP.send(to,{k:'init',id,sn,in:inn,size:noImg?0:MP.img.size});
   for(let i=0;i<sn;i++)MP.send(to,{k:'c',id,p:'s',i,s:st.slice(i*CHUNK,(i+1)*CHUNK)});
   for(let i=0;i<inn;i++)MP.send(to,{k:'c',id,p:'i',i,s:b64.slice(i*CHUNK,(i+1)*CHUNK)});
 }
@@ -1124,7 +1124,8 @@ function hostDrop(from,d){
 function mpRx(from,d){
   if(from!==MP.host)return;
   if(d.k==='init'){
-    if(typeof d.id!=='string'||!isInt(d.sn,1,400)||!isInt(d.in,1,200)||!isInt(d.size,1,MAX_IMG+1))return;
+    const noImg=d.in===0&&d.size===0&&!!(MP.lastBlob||MP.img);
+    if(typeof d.id!=='string'||!isInt(d.sn,1,400)||!(noImg||isInt(d.in,1,200)&&isInt(d.size,1,MAX_IMG+1)))return;
     MP.rx={id:d.id,sn:d.sn,in:d.in,s:[],i:[],ns:0,ni:0};mpState('Réception de l\'image… 0 %');return;
   }
   const rx=MP.rx;if(!rx||d.id!==rx.id||typeof d.s!=='string')return;
@@ -1143,13 +1144,20 @@ function okSnapshot(s){
 async function mpStartFrom(rx){
   const st=JSON.parse(rx.s.join('')),s=st&&st.s;
   if(!okSnapshot(s))throw 0;
-  const bin=atob(rx.i.join(''));if(bin.length>MAX_IMG)throw 0;
-  const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
-  if(!(u[0]===0xFF&&u[1]===0xD8&&u[2]===0xFF))throw 0;  // JPEG uniquement
-  const blob=new Blob([u],{type:'image/jpeg'});           // reste en mémoire, jamais écrit sur le disque
+  let blob;
+  if(rx.in===0){blob=MP.lastBlob||MP.img;if(!blob)throw 0}   // reprise après coupure : même image qu'avant
+  else{
+    const bin=atob(rx.i.join(''));if(bin.length>MAX_IMG)throw 0;
+    const u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);
+    if(!(u[0]===0xFF&&u[1]===0xD8&&u[2]===0xFF))throw 0;  // JPEG uniquement
+    blob=new Blob([u],{type:'image/jpeg'});               // reste en mémoire, jamais écrit sur le disque
+  }
+  MP.lastBlob=blob;
+  const view=MP.inGame&&board&&s.seed===seed?[z,tx,ty]:null;  // même partie : on garde le cadrage
   s.opts=[showGrid,ghost,!$('thumb').hidden,muted];       // on garde ses propres réglages d'affichage
   MP.building=true;MP.q=[];MP.inGame=false;
   try{await startGame(s,blob)}finally{MP.building=false}
+  if(view){[z,tx,ty]=view;dirty=true;updHud()}
   MP.held.clear();
   for(const e of Array.isArray(st.held)?st.held:[])if(Array.isArray(e)&&gOk(e[0])&&typeof e[1]==='string'&&MP.players.has(e[1]))MP.held.set(e[0],e[1]);
   MP.scores=new Map();
@@ -1217,7 +1225,7 @@ function mpOnMsg(from,d){
   if(MP.isHost()){
     if(d.k==='hello'){
       if(MP.chat.length)MP.send(from,{k:'chist',a:MP.chat.slice(-60).map(m=>[m.ts,m.name,m.color,m.text,m.sys?1:0])});
-      if(MP.inGame)mpSendInit(from);else MP.send(from,{k:'lobby'});return}
+      if(MP.inGame)mpSendInit(from,d.seed===seed);else MP.send(from,{k:'lobby'});return}
     if(!MP.inGame)return;
     if(d.k==='p')applyP(from,d);
     else if(d.k==='g')hostGrab(from,d);
@@ -1227,6 +1235,7 @@ function mpOnMsg(from,d){
   }
   const fromHost=from===MP.host;
   if(d.k==='init'||d.k==='c')return mpRx(from,d);
+  if(fromHost&&d.k==='resync'){if(!MP.building)mpHello();return}
   if(fromHost&&(d.k==='lobby'||d.k==='prep'||d.k==='end')){
     if(d.k==='end'&&!$('game').hidden){MP.inGame=false;closeGame()}
     mpState(d.k==='prep'?'L\'hôte prépare le puzzle…':'En attente de l\'hôte : il choisit l\'image et lance la partie.');return;
@@ -1244,17 +1253,23 @@ function mpOnMsg(from,d){
 function mpOnServer(m){
   if(!m||typeof m!=='object')return;
   if(m.t==='welcome'){
+    const back=!!m.back&&MP.recon&&m.you===MP.me;
     MP.on=true;MP.me=m.you;MP.host=m.host;MP.players=new Map();MP.locked=!!m.locked;
+    if(typeof m.tok==='string')MP.tok=m.tok;mpSession(true);
     for(const p of m.players||[])MP.players.set(p.pid,{name:p.name,color:p.color});
+    if(back){mpReconDone();return}
+    MP.recon=null;
     if(MP.isHost())MP.gotHist=true;
     chatAdd({ts:Date.now(),sys:true,text:MP.isHost()?`Salon ${MP.code} créé. Envoyez le lien d'invitation aux autres joueurs.`:`Vous avez rejoint le salon ${MP.code}.`});
     try{history.replaceState(null,'','?room='+MP.code)}catch(e){}
-    if(MP.guest())MP.send('host',{k:'hello'});
+    if(MP.guest())mpHello();
     mpUi();return;
   }
   if(!MP.on)return;
-  if(m.t==='join'){MP.players.set(m.pid,{name:m.name,color:m.color});if(MP.inGame){scoreEnsure(m.pid);renderScores()}
-    chatAdd({ts:Date.now(),sys:true,text:'Un joueur a rejoint le salon.'});if(MP.inGame)toast('Un joueur a rejoint la partie')}
+  if(m.t==='join'){MP.players.set(m.pid,{name:m.name,color:m.color});
+    const sc=MP.scores.get(m.pid);if(sc)sc.gone=false;if(MP.inGame){scoreEnsure(m.pid);renderScores()}
+    if(m.back){chatAdd({ts:Date.now(),sys:true,text:`${m.name} est de retour.`});if(MP.inGame)toast(`${m.name} est de retour`)}
+    else{chatAdd({ts:Date.now(),sys:true,text:'Un joueur a rejoint le salon.'});if(MP.inGame)toast('Un joueur a rejoint la partie')}}
   else if(m.t==='name'){const p=MP.players.get(m.pid);if(p){const old=p.name;p.name=m.name;const sc=MP.scores.get(m.pid);if(sc)sc.name=m.name;renderScores();
     if(m.pid===MP.me){$('mpName').value=$('rName').value=m.name}
     if(old!==m.name&&!(m.pid===MP.me&&old==='Joueur'))chatAdd({ts:Date.now(),sys:true,text:m.pid===MP.me?`Vous vous appelez maintenant ${m.name}.`:old==='Joueur'?`Le nouveau joueur s'appelle ${m.name}.`:`${old} s'appelle maintenant ${m.name}.`})}}
@@ -1270,28 +1285,87 @@ function mpOnServer(m){
   }else if(m.t==='host'){
     const was=MP.isHost();MP.host=m.pid;
     if(MP.isHost()&&!was){for(const[g,by]of MP.held)if(!MP.players.has(by))MP.held.delete(g);toast('Vous êtes maintenant l\'hôte de la partie')}
-    else if(MP.guest()&&!MP.inGame&&!MP.building){MP.rx=null;MP.send('host',{k:'hello'})}
+    else if(MP.guest()&&!MP.inGame&&!MP.building){MP.rx=null;mpHello()}
   }else if(m.t==='msg')mpOnMsg(m.from,m.d);
   mpUi();
 }
-function mpConnect(code){
+/* Session de salon (onglet courant) : pid + jeton secret, pour revenir après une coupure ou un rechargement */
+function mpSession(save){
+  try{if(save)sessionStorage.setItem('puzzle-mp',JSON.stringify({code:MP.code,pid:MP.me,tok:MP.tok}));else sessionStorage.removeItem('puzzle-mp')}catch(e){}
+}
+function mpSaved(code){try{const v=JSON.parse(sessionStorage.getItem('puzzle-mp')||'null');return v&&v.code===code&&typeof v.pid==='string'&&typeof v.tok==='string'?v:null}catch(e){return null}}
+function mpHello(){  // l'invité demande l'état de la partie ; s'il a déjà l'image de cette partie, l'hôte ne la renvoie pas
+  MP.send('host',MP.inGame&&board&&(MP.lastBlob||MP.img)?{k:'hello',seed}:{k:'hello'});
+}
+function mpConnect(code,resume){
   mpLeave(true);
+  mpOpen(code,resume||mpSaved(code));
+}
+function mpOpen(code,resume){
   const name=($('mpName').value.trim()||'Joueur').slice(0,20);
   try{localStorage.setItem('puzzle-name',name)}catch(e){}
-  const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/${code}`);
-  MP.ws=ws;MP.code=code;mpMsg('Connexion…');
-  ws.onopen=()=>{if(MP.ws===ws){ws.send(JSON.stringify({name}));mpMsg('')}};
-  ws.onmessage=e=>{if(MP.ws!==ws)return;let m;try{m=JSON.parse(e.data)}catch(_){return}mpOnServer(m)};
-  ws.onclose=()=>{if(MP.ws!==ws)return;const was=MP.on,kicked=MP.kicked;MP.kicked=false;mpReset();
-    if(kicked){if(!$('game').hidden)closeGame();mpMsg('Vous avez été expulsé du salon par l\'hôte.',true);mpUi();return}
+  const q=resume?`?pid=${encodeURIComponent(resume.pid)}&tok=${encodeURIComponent(resume.tok)}`:'';
+  const ws=new WebSocket(`${location.protocol==='https:'?'wss':'ws'}://${location.host}/ws/${code}${q}`);
+  MP.ws=ws;MP.code=code;MP.lastRx=MP.lastPing=Date.now();
+  if(!MP.recon)mpMsg('Connexion…');
+  ws.onopen=()=>{if(MP.ws===ws){MP.lastRx=Date.now();ws.send(JSON.stringify({name}));mpMsg('')}};
+  ws.onmessage=e=>{if(MP.ws!==ws)return;MP.lastRx=Date.now();if(e.data==='pong')return;let m;try{m=JSON.parse(e.data)}catch(_){return}mpOnServer(m)};
+  ws.onclose=ev=>{if(MP.ws!==ws)return;const was=MP.on,kicked=MP.kicked;MP.kicked=false;
+    if(kicked){mpSession(false);mpReset();if(!$('game').hidden)closeGame();mpMsg('Vous avez été expulsé du salon par l\'hôte.',true);mpUi();return}
+    if(MP.recon){MP.ws=null;mpReconNext();return}            // une tentative de reconnexion a échoué
+    if(was&&MP.tok){mpReconStart();return}                  // coupure en cours de salon : on tente de revenir
+    mpReset();
     if(!$('game').hidden&&board){toast('Connexion au salon perdue : la partie continue en solo')}
     else mpMsg(was?'Connexion au salon perdue.':'Impossible de rejoindre ce salon (plein, verrouillé ou introuvable).',true);
     mpUi()};
 }
-function mpReset(){MP.locked=false;MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
+/* Reconnexion automatique : on garde la partie et le salon à l'écran, et on réessaie pendant ~4 min 30 */
+const RECON_DELAYS=[1,2,3,5,8,13,20,30];
+function mpReconStart(){
+  MP.ws=null;MP.recon={n:0,until:Date.now()+270000,timer:0};
+  if(!$('game').hidden)toast('Connexion au salon perdue : reconnexion…');else mpMsg('Connexion au salon perdue : reconnexion…');
+  mpUi();mpReconNext();
+}
+function mpReconNext(){
+  const r=MP.recon;if(!r)return;
+  if(Date.now()>r.until){mpReconFail();return}
+  const d=RECON_DELAYS[Math.min(r.n,RECON_DELAYS.length-1)]*1000;r.n++;
+  clearTimeout(r.timer);r.timer=setTimeout(()=>{if(MP.recon===r&&!MP.ws)mpOpen(MP.code,{pid:MP.me,tok:MP.tok})},d);
+}
+function mpReconNow(){const r=MP.recon;if(r&&!MP.ws){clearTimeout(r.timer);mpOpen(MP.code,{pid:MP.me,tok:MP.tok})}}
+function mpReconDone(){
+  clearTimeout(MP.recon?.timer);MP.recon=null;
+  if(!$('game').hidden)toast('Reconnecté au salon');else mpMsg('');
+  chatAdd({ts:Date.now(),sys:true,text:'Reconnecté au salon.'});
+  for(const pid of MP.players.keys())if(MP.inGame)scoreEnsure(pid);
+  if(MP.isHost()){
+    // l'hôte a pu jouer seul pendant la coupure : les autres reprennent son état
+    for(const[g,by]of MP.held)if(by!==MP.me)MP.held.delete(g);
+    if(MP.inGame)MP.send('all',{k:'resync'});
+  }else{MP.rx=null;mpHello()}
+  mpUi();
+}
+function mpReconFail(){
+  clearTimeout(MP.recon?.timer);MP.recon=null;mpSession(false);mpReset();
+  if(!$('game').hidden&&board)toast('Connexion au salon perdue : la partie continue en solo');
+  else mpMsg('Connexion au salon perdue.',true);
+  mpUi();
+}
+/* Signal de maintien toutes les 25 s (Cloudflare coupe une connexion muette au bout de 100 s)
+   et détection d'une connexion morte qui ne s'est pas fermée d'elle-même */
+setInterval(()=>{
+  const ws=MP.ws;if(!ws||ws.readyState!==1)return;const now=Date.now();
+  if(now-MP.lastPing>=25000){MP.lastPing=now;try{ws.send('ping')}catch(e){}}
+  if(now-MP.lastRx>(document.hidden?150000:75000)){try{ws.close(4000,'sans réponse')}catch(e){}}   // 4000 : pas un départ volontaire
+},5000);
+addEventListener('online',mpReconNow);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)return;
+  if(MP.recon)mpReconNow();
+  else if(MP.ws&&MP.ws.readyState===1&&Date.now()-MP.lastRx>40000){MP.lastPing=Date.now();try{MP.ws.send('ping')}catch(e){}}});
+function mpReset(){MP.locked=false;MP.on=false;MP.ws=null;MP.code='';MP.me='';MP.host='';MP.tok='';MP.lastBlob=null;MP.players=new Map();MP.held.clear();MP.inGame=false;MP.building=false;MP.q=[];MP.rx=null;MP.kb=null;MP.last='';
   MP.chat=[];MP.unread=0;MP.gotHist=false;MP.scores=new Map();$('room').hidden=true;renderChat();renderScores();
   try{if(location.search.includes('room='))history.replaceState(null,'',location.pathname)}catch(e){}}
-function mpLeave(quiet){const ws=MP.ws;mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
+function mpLeave(quiet){const ws=MP.ws;clearTimeout(MP.recon?.timer);MP.recon=null;mpSession(false);mpReset();if(ws)try{ws.close(1000)}catch(e){}if(!quiet)mpUi()}
 let kickArm={pid:'',t:0};
 function kickBtn(pid){  // bouton « Expulser » (hôte seulement), en deux clics pour éviter les erreurs
   const b=document.createElement('button'),armed=kickArm.pid===pid&&Date.now()-kickArm.t<3000;
@@ -1312,9 +1386,9 @@ async function mpJoin(raw){
   const code=normCode(raw);if(!CODE_RE.test(code)){mpMsg('Code invalide : 6 lettres, comme ABC-DEF.',true);return}
   try{
     const r=await fetch('/api/rooms/'+code,{cache:'no-store'}),j=await r.json();
-    if(!j||!j.players){mpMsg('Salon introuvable : personne n\'y est connecté.',true);return}
-    if(j.locked){mpMsg('Ce salon est verrouillé par l\'hôte : personne ne peut le rejoindre pour le moment.',true);return}
-    if(j.players>=(j.max||8)){mpMsg('Ce salon est plein.',true);return}
+    if(!j||(!j.players&&!mpSaved(code))){mpMsg('Salon introuvable : personne n\'y est connecté.',true);return}
+    if(!mpSaved(code)&&j.locked){mpMsg('Ce salon est verrouillé par l\'hôte : personne ne peut le rejoindre pour le moment.',true);return}
+    if(!mpSaved(code)&&j.players>=(j.max||8)){mpMsg('Ce salon est plein.',true);return}
   }catch(e){mpMsg('Serveur injoignable.',true);return}
   mpConnect(code);
 }
@@ -1351,7 +1425,7 @@ function mpUi(){
     ul.append(li);
   }
   $('mpHud').innerHTML='';const n=MP.players.size;
-  $('mpHud').append(Object.assign(document.createElement('small'),{textContent:`${n} joueur${n>1?'s':''}${MP.isHost()?' (hôte)':''}`}));
+  $('mpHud').append(Object.assign(document.createElement('small'),{textContent:MP.recon?'Reconnexion…':`${n} joueur${n>1?'s':''}${MP.isHost()?' (hôte)':''}`}));
   $('mpHud').title=`Salon ${MP.code}`;$('bInvite').title=`Copier le lien d'invitation du salon ${MP.code}`;
   if(MP.isHost())mpState(MP.inGame?'Partie en cours : les nouveaux joueurs la rejoignent directement.':'Vous êtes l\'hôte : choisissez une image et les options, puis « Commencer la partie ». Tous les joueurs du salon la recevront.');
   else if(!MP.inGame&&!MP.rx&&!$('mpState').textContent)mpState('En attente de l\'hôte : il choisit l\'image et lance la partie.');
@@ -1499,7 +1573,8 @@ if(/[?&]test=1/.test(location.search))window.__pz={
     scores:Object.fromEntries([...MP.scores].map(([k,v])=>[v.name,v.pts])),names:[...MP.players.values()].map(p=>p.name).sort(),
     groups:order.map(g=>[g.id,Math.round(g.ox*10)/10,Math.round(g.oy*10)/10,g.rot,g.ps.map(p=>p.i).sort((a,b)=>a-b).join(',')]).sort((a,b)=>a[0]-b[0])}),
   at:(gid,home)=>{const g=groups[gid],p=g.ps[0],r=cv.getBoundingClientRect(),[x,y]=home?[p.cx,p.cy]:center(p);return[x*z+tx+r.left,y*z+ty+r.top]},
-  nb:gid=>{const p=groups[gid].ps[0];return nbrs(p).map(q=>q.g)}};
+  nb:gid=>{const p=groups[gid].ps[0];return nbrs(p).map(q=>q.g)},
+  drop:c=>{try{MP.ws.close(c||4000)}catch(e){}},recon:()=>!!MP.recon,stall:()=>{MP.lastRx=0},seed:()=>seed};
 
 drawPreviews();checkSaved();
 if(matchMedia('(pointer: coarse)').matches)$('tip').textContent='Toucher : tourner · glisser : déplacer · deux doigts : zoom et vue · Commandes : aide';
