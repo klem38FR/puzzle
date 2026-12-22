@@ -69,12 +69,14 @@ Chat et scores (bouton « Salon » en partie) :
 - Le chat n'affiche que du texte brut : les messages sont insérés comme du texte, jamais comme du HTML, donc aucune balise ni aucun script ne peut être exécuté. Les caractères de contrôle et d'inversion du sens d'écriture sont retirés.
 - Points, calculés par l'hôte pour chaque pose :
   - pièce ou bloc posé à sa place : +1 ;
-  - pièce isolée posée à sa place, sans être rattachée à une autre : +2 ;
-  - pièces rattachées entre elles hors du cadre : +1 par rattachement ;
+  - pièce posée à sa place sans aucune voisine : +2 au lieu de +1. Elle ne doit avoir été rattachée à aucune pièce pendant le geste, et aucune de ses voisines ne doit déjà être posée sur le plateau ;
+  - pièces rattachées entre elles hors du cadre : +1 par rattachement.
+
+  Puis des bonus, qui s'ajoutent aux points de la pose :
   - première pièce posée de la partie : +3, avec le message « (joueur) a débuté les hostilités ! » ;
   - pièce qui termine le cadre : +3.
 
-  Pour une même pose, seul le bonus le plus élevé compte : il n'y a pas de cumul.
+  Exemples : une première pièce posée seule rapporte 2 + 3 = 5 points ; une pièce de bord posée à côté de pièces déjà en place, qui termine le cadre, rapporte 1 + 3 = 4 points.
 - Les 3 premiers s'affichent en petit en haut à droite du plateau, et l'onglet « Scores » donne la liste complète. Les scores repartent de zéro à chaque nouveau puzzle.
 
 Fonctionnement :
