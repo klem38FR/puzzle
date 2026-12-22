@@ -315,11 +315,9 @@ button:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid 
         <ol id="scList"></ol>
         <details class="rules"><summary>Barème</summary><ul>
           <li>Pièce ou bloc posé à sa place : +1</li>
-          <li>Pièce isolée posée à sa place, sans être rattachée à une autre : +2</li>
+          <li>Pièce posée à sa place sans aucune voisine (ni rattachée avant, ni à côté de pièces déjà posées) : +2 au lieu de +1</li>
           <li>Pièces rattachées entre elles hors du cadre : +1 par rattachement</li>
-          <li>Première pièce posée de la partie : +3</li>
-          <li>Pièce qui termine le cadre : +3</li>
-          <li>Pour une même pose, seul le bonus le plus élevé compte (pas de cumul).</li>
+          <li>Bonus, qui s'ajoutent : première pièce posée de la partie +3, pièce qui termine le cadre +3</li>
         </ul></details>
       </div>
     </div></div>
@@ -1066,8 +1064,12 @@ function hostResolve(g,by){
   let pts=r.ab.length,first=false;  // +1 par rattachement hors du cadre
   if(r.l){
     first=placedBefore===0;
-    const frame=!frameBefore&&frameDone,single=g.ps.length===1&&!r.ab.length;
-    pts+=Math.max(1,single?2:0,first||frame?3:0);  // pas de cumul : le bonus le plus élevé
+    const frame=!frameBefore&&frameDone;
+    // pose isolée : une seule pièce, rattachée à rien pendant ce geste, et aucune voisine déjà posée sur le plateau
+    const p=g.ps[0],alone=g.ps.length===1&&!r.ab.length&&!nbrs(p).some(q=>q.locked&&q!==p);
+    pts+=alone?2:1;           // la pose
+    if(first)pts+=3;          // bonus de début, ajouté
+    if(frame)pts+=3;          // bonus de cadre, ajouté
   }
   if(pts)addScore(by,pts);
   if(first)announceFirst(by);
