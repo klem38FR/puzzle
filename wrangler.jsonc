@@ -3,6 +3,8 @@
   "name": "puzzle-multi",
   "main": "worker/index.js",
   "compatibility_date": "2025-10-01",
+  // journaux du Worker dans le tableau de bord (Observability) ; à garder ici, sinon un déploiement les désactive
+  "observability": { "enabled": true },
   "assets": {
     // le jeu reste à la racine (index.html) ; .assetsignore exclut le reste
     "directory": ".",

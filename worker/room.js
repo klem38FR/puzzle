@@ -39,7 +39,10 @@ export class Room extends DurableObject {
     await core.onMessage(this.ad, ws, message);
   }
 
-  async webSocketClose(ws, code, reason) {
+  async webSocketClose(ws, code, reason, wasClean) {
+    // trace de chaque départ dans les journaux (Observability) : code de fermeture, raison, joueurs restants
+    const me = ws.deserializeAttachment();
+    console.log(JSON.stringify({ ev: 'ws-close', pid: me?.pid, code, reason, wasClean, left: this.ctx.getWebSockets().length - 1 }));
     await core.onClose(this.ad, ws);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason);
@@ -47,7 +50,8 @@ export class Room extends DurableObject {
     } catch {}
   }
 
-  async webSocketError(ws) {
+  async webSocketError(ws, error) {
+    console.log(JSON.stringify({ ev: 'ws-error', pid: ws.deserializeAttachment()?.pid, error: String(error) }));
     await core.onClose(this.ad, ws);
   }
 }
