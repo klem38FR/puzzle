@@ -18,7 +18,12 @@ export class Room extends DurableObject {
       setHost: async pid => { if (pid) await this.ctx.storage.put('host', pid); else await this.ctx.storage.delete('host'); },
       getLocked: async () => (await this.ctx.storage.get('locked')) === true,
       setLocked: async b => { if (b) await this.ctx.storage.put('locked', true); else await this.ctx.storage.delete('locked'); },
+      getMember: async pid => (await this.ctx.storage.get('m:' + pid)) ?? null,
+      setMember: async (pid, m) => { if (m) await this.ctx.storage.put('m:' + pid, m); else await this.ctx.storage.delete('m:' + pid); },
+      listMembers: async () => [...(await this.ctx.storage.list({ prefix: 'm:' }))].map(([k, v]) => [k.slice(2), v]),
     };
+    // signal de maintien : « ping » reçoit « pong » sans réveiller le salon (et sans coût)
+    this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
   async fetch(request) {
@@ -26,12 +31,13 @@ export class Room extends DurableObject {
     if (url.pathname.startsWith('/api/')) return Response.json(await core.info(this.ad));
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket attendu', { status: 426 });
 
-    const a = await core.admit(this.ad);
+    const resume = { pid: url.searchParams.get('pid'), tok: url.searchParams.get('tok') };
+    const a = await core.admit(this.ad, resume.pid && resume.tok ? resume : null);
     if (!a.ok) return new Response(a.msg, { status: a.status });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server);
     server.serializeAttachment(a.att);
-    await core.joined(this.ad, server);
+    await core.joined(this.ad, server, a);
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -43,7 +49,7 @@ export class Room extends DurableObject {
     // trace de chaque départ dans les journaux (Observability) : code de fermeture, raison, joueurs restants
     const me = ws.deserializeAttachment();
     console.log(JSON.stringify({ ev: 'ws-close', pid: me?.pid, code, reason, wasClean, left: this.ctx.getWebSockets().length - 1 }));
-    await core.onClose(this.ad, ws);
+    await core.onClose(this.ad, ws, code);
     try {
       if (code >= 1000 && code < 5000 && ![1004, 1005, 1006, 1015].includes(code)) ws.close(code, reason);
       else ws.close();
@@ -52,6 +58,6 @@ export class Room extends DurableObject {
 
   async webSocketError(ws, error) {
     console.log(JSON.stringify({ ev: 'ws-error', pid: ws.deserializeAttachment()?.pid, error: String(error) }));
-    await core.onClose(this.ad, ws);
+    await core.onClose(this.ad, ws, 1006);
   }
 }
